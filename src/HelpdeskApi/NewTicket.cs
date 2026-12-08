@@ -17,3 +17,6 @@ public record StatusChange(string Status);
 
 // Тело запроса с ответом специалиста.
 public record AnswerChange(string Answer);
+
+// Вход сотрудника поддержки.
+public record LoginRequest(string Login, string Password);

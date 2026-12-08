@@ -20,7 +20,7 @@ public class MyTickets
         List<TicketInfo>? tickets;
         try
         {
-            tickets = await http.GetFromJsonAsync<List<TicketInfo>>($"{apiUrl}/tickets?login={Uri.EscapeDataString(login)}");
+            tickets = await http.GetFromJsonAsync<List<TicketInfo>>($"{apiUrl}/my-tickets?login={Uri.EscapeDataString(login)}");
         }
         catch (Exception)
         {
@@ -35,7 +35,7 @@ public class MyTickets
         }
 
         Console.WriteLine("Бот: Ваши заявки:");
-        foreach (var ticket in tickets.Take(10)) // API отдаёт новые сверху
+        foreach (var ticket in tickets) // API отдаёт 10 последних, новые сверху
         {
             Console.WriteLine($"  №{ticket.Id} · {ticket.Status} · {ticket.Subject}");
             if (ticket.Answer != "")

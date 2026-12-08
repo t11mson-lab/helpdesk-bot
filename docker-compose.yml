@@ -1,10 +1,14 @@
-# Запуск API: docker compose up -d --build
+# Запуск API: скопируйте .env.example в .env, задайте логин и пароль, затем
+#   docker compose up -d --build
 # Swagger: http://localhost:5180/swagger
 services:
   api:
     build: ./src/HelpdeskApi
     ports:
       - "5180:8080"
+    environment:                  # вход в админку, значения берутся из файла .env
+      ADMIN_LOGIN: ${ADMIN_LOGIN}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
     volumes:
       - helpdesk-data:/data   # база SQLite переживает перезапуск контейнера
     restart: unless-stopped

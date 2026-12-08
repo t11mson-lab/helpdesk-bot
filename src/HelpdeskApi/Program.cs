@@ -1,4 +1,7 @@
+using System.Security.Claims;
 using HelpdeskApi;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,6 +14,22 @@ builder.Services.AddDbContext<TicketDb>(options => options.UseSqlite($"Data Sour
 // Фото экрана лежат файлами рядом с базой, в папке screenshots.
 var screenshotFolder = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dbPath))!, "screenshots");
 Directory.CreateDirectory(screenshotFolder);
+
+// Учётка поддержки из .env. Логин или пароль не по правилам — API не запустится и скажет почему.
+var admin = new AdminAccount(builder.Configuration["ADMIN_LOGIN"] ?? "", builder.Configuration["ADMIN_PASSWORD"] ?? "");
+
+// Вход по cookie: после входа браузер хранит cookie, и методы поддержки становятся доступны.
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        // Без входа API отвечает 401 «нужен вход», а не перенаправляет на другую страницу.
+        options.Events.OnRedirectToLogin = context =>
+        {
+            context.Response.StatusCode = 401;
+            return Task.CompletedTask;
+        };
+    });
+builder.Services.AddAuthorization();
 
 // Swagger: описание API и страница /swagger, где можно вызвать любой метод из браузера.
 builder.Services.AddEndpointsApiExplorer();
@@ -28,12 +47,35 @@ using (var scope = app.Services.CreateScope())
 
 app.UseSwagger();
 app.UseSwaggerUI();
-app.UseStaticFiles(); // отдаёт файлы из папки wwwroot — там страница админки admin.html
+app.UseStaticFiles(); // отдаёт файлы из папки wwwroot: login.html и admin.html
+app.UseAuthentication();
+app.UseAuthorization();
 
 string[] statuses = ["Новая", "В работе", "Решена"];
 
 // Короткий адрес страницы техподдержки.
 app.MapGet("/admin", () => Results.Redirect("/admin.html")).ExcludeFromDescription();
+
+// Вход сотрудника поддержки. При успехе браузер получает cookie.
+app.MapPost("/login", async (LoginRequest input, HttpContext http) =>
+{
+    if (!admin.Check(input.Login, input.Password))
+    {
+        await Task.Delay(1000); // пауза замедляет подбор пароля
+        return Results.Unauthorized();
+    }
+    var identity = new ClaimsIdentity([new Claim(ClaimTypes.Name, input.Login)], CookieAuthenticationDefaults.AuthenticationScheme);
+    await http.SignInAsync(new ClaimsPrincipal(identity));
+    return Results.Ok();
+})
+.WithSummary("Вход поддержки");
+
+app.MapPost("/logout", async (HttpContext http) =>
+{
+    await http.SignOutAsync();
+    return Results.Ok();
+})
+.WithSummary("Выход");
 
 // Создать заявку (это вызывает бот).
 app.MapPost("/tickets", async (NewTicket input, TicketDb db) =>
@@ -59,22 +101,34 @@ app.MapPost("/tickets", async (NewTicket input, TicketDb db) =>
 })
 .WithSummary("Создать заявку");
 
-// Список заявок, новые сверху. Можно отфильтровать по статусу
-// и по учётной записи (так бот находит заявки своего пользователя).
-app.MapGet("/tickets", async (string? status, string? login, TicketDb db) =>
+// Команда бота «мои заявки»: последние 10 заявок одной учётной записи,
+// только номер, тема, статус и ответ — без чужих данных.
+app.MapGet("/my-tickets", async (string login, TicketDb db) =>
+    await db.Tickets
+        .Where(t => t.Login == login)
+        .OrderByDescending(t => t.Id)
+        .Take(10)
+        .Select(t => new { t.Id, t.Subject, t.Status, t.Answer })
+        .ToListAsync())
+.WithSummary("Мои заявки (для бота)");
+
+// Методы с .RequireAuthorization() доступны только после входа поддержки.
+
+// Список заявок, новые сверху. Можно отфильтровать по статусу.
+app.MapGet("/tickets", async (string? status, TicketDb db) =>
 {
     var query = db.Tickets.AsQueryable();
     if (!string.IsNullOrWhiteSpace(status))
         query = query.Where(t => t.Status == status);
-    if (!string.IsNullOrWhiteSpace(login))
-        query = query.Where(t => t.Login == login);
     return await query.OrderByDescending(t => t.Id).ToListAsync();
 })
+.RequireAuthorization()
 .WithSummary("Список заявок");
 
 // Одна заявка по номеру.
 app.MapGet("/tickets/{id:int}", async (int id, TicketDb db) =>
     await db.Tickets.FindAsync(id) is Ticket ticket ? Results.Ok(ticket) : Results.NotFound())
+.RequireAuthorization()
 .WithSummary("Заявка по номеру");
 
 // Сотрудник поддержки меняет статус заявки.
@@ -85,11 +139,13 @@ app.MapPatch("/tickets/{id:int}/status", async (int id, StatusChange change, Tic
 
     var ticket = await db.Tickets.FindAsync(id);
     if (ticket is null) return Results.NotFound();
+    if (ticket.Status == "Решена") return Results.Conflict("Заявка решена, изменить её нельзя.");
 
     ticket.Status = change.Status;
     await db.SaveChangesAsync();
     return Results.Ok(ticket);
 })
+.RequireAuthorization()
 .WithSummary("Сменить статус");
 
 // Сотрудник поддержки пишет ответ. Пользователь увидит его в боте.
@@ -97,11 +153,13 @@ app.MapPut("/tickets/{id:int}/answer", async (int id, AnswerChange change, Ticke
 {
     var ticket = await db.Tickets.FindAsync(id);
     if (ticket is null) return Results.NotFound();
+    if (ticket.Status == "Решена") return Results.Conflict("Заявка решена, изменить её нельзя.");
 
     ticket.Answer = change.Answer.Trim();
     await db.SaveChangesAsync();
     return Results.Ok(ticket);
 })
+.RequireAuthorization()
 .WithSummary("Ответить на заявку");
 
 // Прикрепить фото экрана к заявке (бот вызывает после создания заявки).
@@ -138,6 +196,7 @@ app.MapGet("/tickets/{id:int}/screenshot", async (int id, TicketDb db) =>
     new FileExtensionContentTypeProvider().TryGetContentType(ticket.Screenshot, out var contentType);
     return Results.File(Path.Combine(screenshotFolder, ticket.Screenshot), contentType ?? "application/octet-stream");
 })
+.RequireAuthorization()
 .WithSummary("Фото экрана заявки");
 
 app.Run();
