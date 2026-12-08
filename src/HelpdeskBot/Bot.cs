@@ -106,22 +106,28 @@ public class Bot
         }
 
         // Просто поздоровался или угадали неверно — показываем меню.
-        var reply = Ask(Catalog.Menu() + "\nМожно сразу с описанием, например: 2 не печатает");
-        if (reply == null) return false;
+        while (true)
+        {
+            var reply = Ask(Catalog.Menu() + "\nМожно сразу с описанием, например: 2 не печатает");
+            if (reply == null) return false;
 
-        chosen = FromMenu(reply, out text);
-        if (chosen != null)
-        {
-            category = chosen;
-            AddDetails(text);
+            if (!ReadNumber(reply, out int number, out text))
+            {
+                // Цифру не написал. Не мучаем повторным вопросом: пробуем угадать, иначе «Другое».
+                category = Catalog.Guess(reply) ?? Catalog.Other;
+                AddDetails(reply);
+                return true;
+            }
+
+            chosen = Catalog.FindByNumber(number);
+            if (chosen != null)
+            {
+                category = chosen;
+                AddDetails(text);
+                return true;
+            }
+            Say("Такого пункта нет. Выберите цифру из списка.");
         }
-        else
-        {
-            // Цифру не написал. Не мучаем повторным вопросом: пробуем угадать, иначе «Другое».
-            category = Catalog.Guess(reply) ?? Catalog.Other;
-            AddDetails(reply);
-        }
-        return true;
     }
 
     // Вопрос 2: что именно (если у категории есть варианты).
@@ -129,19 +135,25 @@ public class Bot
     {
         if (category.Options.Length == 0) return true;
 
-        var answer = Ask(OptionsText());
-        if (answer == null) return false;
+        while (true)
+        {
+            var answer = Ask(OptionsText());
+            if (answer == null) return false;
 
-        if (ReadNumber(answer, out int number, out string text) && number >= 1 && number <= category.Options.Length)
-        {
-            problem = category.Options[number - 1];
-            AddDetails(text);
+            if (!ReadNumber(answer, out int number, out string text))
+            {
+                AddDetails(answer); // ответил словами — сохраним как описание
+                return true;
+            }
+
+            if (number >= 1 && number <= category.Options.Length)
+            {
+                problem = category.Options[number - 1];
+                AddDetails(text);
+                return true;
+            }
+            Say($"Такого пункта нет. Выберите цифру от 1 до {category.Options.Length}.");
         }
-        else
-        {
-            AddDetails(answer); // ответил словами — сохраним как описание
-        }
-        return true;
     }
 
     // Вопрос 3: пара слов своими словами.
