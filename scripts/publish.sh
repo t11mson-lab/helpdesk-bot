@@ -13,7 +13,7 @@ rm -rf dist
 for target in "win-x64 windows" "linux-x64 linux"; do
   set -- $target
   "$DOTNET" publish src/HelpdeskBot -c Release -r "$1" --self-contained \
-    -p:PublishSingleFile=true -p:DebugType=none -o "dist/$2"
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o "dist/$2"
   echo "$API_URL" > "dist/$2/api-url.txt"
 done
 cp scripts/helpdesk-bot.sh dist/linux/

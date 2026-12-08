@@ -1,0 +1,78 @@
+// ── ШПАРГАЛКА ─────────────────────────────────────────
+// Заявки, которые не ушли из-за связи, хранятся в локальной базе SQLite бота (unsent.db в AppFolder)
+// и досылаются сами при следующем запуске или перед следующей заявкой.
+// SqliteConnection — соединение с файлом базы; CREATE TABLE IF NOT EXISTS — таблица создаётся один раз.
+// Параметры $ticket, $photo — значения передаются отдельно от SQL (защита от SQL-инъекций).
+// Фото копируется в папку бота: оригинал пользователь мог удалить, пока не было связи.
+// ────────────────────────────────────────────────────
+
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+
+namespace HelpdeskBot;
+
+// Одна неотправленная заявка: номер строки в локальной базе, заявка и путь к копии фото.
+public record UnsentTicket(long Id, TicketData Ticket, string? Photo);
+
+public class UnsentStore
+{
+    private readonly string connectionString = "Data Source=" + Path.Combine(AppFolder.Path, "unsent.db");
+    private readonly string photoFolder = Path.Combine(AppFolder.Path, "unsent-photos");
+
+    public UnsentStore()
+    {
+        Directory.CreateDirectory(AppFolder.Path);
+        Execute("CREATE TABLE IF NOT EXISTS Unsent (Id INTEGER PRIMARY KEY AUTOINCREMENT, Ticket TEXT NOT NULL, Photo TEXT)");
+    }
+
+    // Сохранить заявку (в виде JSON) и копию фото.
+    public void Add(TicketData ticket, string? photo)
+    {
+        string? copy = null;
+        if (photo != null)
+        {
+            Directory.CreateDirectory(photoFolder);
+            copy = Path.Combine(photoFolder, Guid.NewGuid() + Path.GetExtension(photo));
+            File.Copy(photo, copy);
+        }
+        Execute("INSERT INTO Unsent (Ticket, Photo) VALUES ($ticket, $photo)",
+            ("$ticket", JsonSerializer.Serialize(ticket)), ("$photo", (object?)copy ?? DBNull.Value));
+    }
+
+    // Все неотправленные заявки, старые первыми.
+    public List<UnsentTicket> All()
+    {
+        var result = new List<UnsentTicket>();
+        using var connection = new SqliteConnection(connectionString);
+        connection.Open();
+        var command = connection.CreateCommand();
+        command.CommandText = "SELECT Id, Ticket, Photo FROM Unsent ORDER BY Id";
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            var ticket = JsonSerializer.Deserialize<TicketData>(reader.GetString(1))!;
+            var photo = reader.IsDBNull(2) ? null : reader.GetString(2);
+            result.Add(new UnsentTicket(reader.GetInt64(0), ticket, photo));
+        }
+        return result;
+    }
+
+    // Заявка дошла: убрать её из базы и удалить копию фото.
+    public void Remove(UnsentTicket item)
+    {
+        Execute("DELETE FROM Unsent WHERE Id = $id", ("$id", item.Id));
+        if (item.Photo != null && File.Exists(item.Photo)) File.Delete(item.Photo);
+    }
+
+    // Выполнить SQL-команду с параметрами.
+    private void Execute(string sql, params (string Name, object Value)[] parameters)
+    {
+        using var connection = new SqliteConnection(connectionString);
+        connection.Open();
+        var command = connection.CreateCommand();
+        command.CommandText = sql;
+        foreach (var parameter in parameters)
+            command.Parameters.AddWithValue(parameter.Name, parameter.Value);
+        command.ExecuteNonQuery();
+    }
+}

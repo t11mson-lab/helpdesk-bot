@@ -2,7 +2,7 @@
 // Отправка заявки в API по HTTP.
 // HttpClient — клиент HTTP. PostAsJsonAsync — превратить объект в JSON и отправить POST.
 // async/await — ждём ответ сервера, не блокируя программу; Task<int?> — «когда-нибудь вернёт номер или null».
-// try/catch — нет сети → заявка сохраняется в файл (unsent), бот не падает.
+// try/catch — нет сети → заявка сохраняется в локальную базу (UnsentStore) и досылается потом сама.
 // Фото — второй запрос, multipart/form-data (как загрузка файла в браузере).
 // ShowToUser — понятная карточка для человека; Debug — JSON только с --debug (пункт ТЗ про показ данных).
 // ────────────────────────────────────────────────────
@@ -16,14 +16,15 @@ namespace HelpdeskBot;
 // Отправка заявки в API.
 // Перед отправкой показывает пользователю простыми словами, что уходит в поддержку.
 // В режиме разработчика (--debug) дополнительно печатает адрес и JSON запроса.
-// Если API недоступен, сохраняет заявку (и фото) в файл, чтобы она не потерялась.
+// Если API недоступен, сохраняет заявку (и фото) в локальную базу и досылает её позже.
 public class TicketSender
 {
     private readonly string apiUrl;
     private readonly bool debug;
+    private readonly UnsentStore unsent = new();
     private readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(120) };
 
-    // Русские буквы в JSON показываем как есть, а не кодами А.
+    // Русские буквы в JSON показываем как есть, а не кодами вида \u0410.
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,
@@ -36,30 +37,51 @@ public class TicketSender
         this.debug = debug;
     }
 
-    // Отправить заявку и, если есть, фото.
-    // Возвращает номер заявки или null, если отправить не удалось.
-    public async Task<int?> Send(TicketData ticket, string? screenshot)
+    // Отправить новую заявку и, если есть, фото.
+    // Возвращает номер заявки или null, если связи нет (тогда заявка сохранена и уйдёт позже).
+    public async Task<int?> Send(TicketData ticket, string? photo)
     {
-        ShowToUser(ticket, screenshot);
+        ShowToUser(ticket, photo);
         Debug($"POST {apiUrl}/tickets\n{JsonSerializer.Serialize(ticket, Json)}");
 
+        var id = await Post(ticket, photo);
+        if (id == null) unsent.Add(ticket, photo);
+        return id;
+    }
+
+    // Дослать заявки, сохранённые без связи. Связи всё ещё нет — тихо попробуем в следующий раз.
+    public async Task ResendUnsent()
+    {
+        foreach (var item in unsent.All())
+        {
+            var id = await Post(item.Ticket, item.Photo);
+            if (id == null) return;
+            unsent.Remove(item);
+            Console.WriteLine($"Бот: Заявка, сохранённая без связи, отправлена: №{id} «{item.Ticket.Subject}».");
+        }
+    }
+
+    // Отправить заявку в API, потом фото. Номер заявки или null, если API недоступен.
+    private async Task<int?> Post(TicketData ticket, string? photo)
+    {
         int id;
         try
         {
-            var response = await http.PostAsJsonAsync(apiUrl + "/tickets", ticket);
+            // Сама заявка — маленький JSON: ждём не больше 10 секунд (большой таймаут http — для фото).
+            using var wait = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var response = await http.PostAsJsonAsync(apiUrl + "/tickets", ticket, wait.Token);
             response.EnsureSuccessStatusCode();
             var created = await response.Content.ReadFromJsonAsync<CreatedTicket>();
             id = created!.Id;
         }
         catch (Exception error) // нет сети, сервер выключен или вернул ошибку
         {
-            var file = SaveUnsent(ticket, screenshot);
-            Debug($"API недоступен: {error.Message}\nЗаявка сохранена: {file}");
+            Debug("API недоступен: " + error.Message);
             return null;
         }
 
-        if (screenshot != null)
-            await SendScreenshot(id, screenshot);
+        if (photo != null && File.Exists(photo))
+            await SendScreenshot(id, photo);
         return id;
     }
 
@@ -98,18 +120,6 @@ public class TicketSender
             Console.WriteLine("  Фото не удалось отправить, заявка создана без него.");
             Debug(error.Message);
         }
-    }
-
-    private static string SaveUnsent(TicketData ticket, string? screenshot)
-    {
-        var folder = Path.Combine(AppFolder.Path, "unsent");
-        Directory.CreateDirectory(folder);
-        var name = $"ticket-{DateTime.Now:yyyyMMdd-HHmmss-fff}";
-        var file = Path.Combine(folder, name + ".json");
-        File.WriteAllText(file, JsonSerializer.Serialize(ticket, Json));
-        if (screenshot != null)
-            File.Copy(screenshot, Path.Combine(folder, name + Path.GetExtension(screenshot)));
-        return file;
     }
 
     // Технические подробности — только в режиме разработчика.
