@@ -20,6 +20,7 @@
 | `src/HelpdeskApi` | API заявок, запуск через `docker compose` |
 | `docker-compose.yml` | Запуск API |
 
+Контекст для продолжения работы (решения, ответы наставника, что осталось) — [docs/handoff.md](docs/handoff.md).
 Какой софт нужен для разработки (Windows, Linux-скрипты, Docker) — [docs/software.md](docs/software.md).
 
 ## Запуск
