@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Техподдержка — заявки</title>
+<style>
+  body { font-family: sans-serif; margin: 0; background: #f4f5f7; color: #222; }
+  header { background: #2d3e50; color: white; padding: 12px 20px; display: flex; gap: 16px; align-items: center; }
+  header h1 { font-size: 18px; margin: 0; flex: 1; }
+  header a { color: #cfe3ff; }
+  main { display: flex; gap: 16px; padding: 16px; align-items: flex-start; }
+  #list { flex: 1; background: white; border-radius: 8px; overflow: hidden; }
+  #card { width: 420px; background: white; border-radius: 8px; padding: 16px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #eee; font-size: 14px; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover, tr.selected { background: #eef4ff; }
+  .status { padding: 2px 8px; border-radius: 10px; font-size: 12px; white-space: nowrap; }
+  .new { background: #ffe4cc; } .work { background: #d6e9ff; } .done { background: #d9f2dd; }
+  dl { display: grid; grid-template-columns: 110px 1fr; gap: 6px; font-size: 14px; }
+  dt { color: #777; } dd { margin: 0; word-break: break-word; }
+  textarea { width: 100%; height: 90px; box-sizing: border-box; font: inherit; }
+  button, select { padding: 6px 12px; font: inherit; cursor: pointer; }
+  img { max-width: 100%; border: 1px solid #ddd; margin-top: 8px; }
+  .muted { color: #888; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Заявки техподдержки</h1>
+  <label>Показать:
+    <select id="filter">
+      <option value="">все</option>
+      <option>Новая</option>
+      <option>В работе</option>
+      <option>Решена</option>
+    </select>
+  </label>
+  <button id="refresh">Обновить</button>
+  <a href="/swagger">API (Swagger)</a>
+</header>
+
+<main>
+  <section id="list">
+    <table>
+      <thead><tr><th>№</th><th>Когда</th><th>Тема</th><th>Статус</th><th>Фото</th><th>Ответ</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+  <section id="card"><p class="muted">Выберите заявку в списке слева.</p></section>
+</main>
+
+<script>
+// Вся страница работает через то же API, что и бот: fetch("/tickets"...).
+let selectedId = null;
+
+// Загрузить список заявок и нарисовать таблицу.
+async function loadList() {
+  const status = document.getElementById("filter").value;
+  const response = await fetch("/tickets" + (status ? "?status=" + encodeURIComponent(status) : ""));
+  const tickets = await response.json();
+
+  const rows = document.getElementById("rows");
+  rows.innerHTML = "";
+  for (const t of tickets) {
+    const row = rows.insertRow();
+    if (t.id === selectedId) row.className = "selected";
+    row.insertCell().textContent = t.id;
+    row.insertCell().textContent = new Date(t.createdAt).toLocaleString("ru-RU");
+    row.insertCell().textContent = t.subject;
+    row.insertCell().append(statusLabel(t.status));
+    row.insertCell().textContent = t.screenshot ? "есть" : "";
+    row.insertCell().textContent = t.answer ? "✓" : "";
+    row.onclick = () => showTicket(t.id);
+  }
+  if (tickets.length === 0)
+    rows.innerHTML = '<tr><td colspan="6" class="muted">Заявок нет</td></tr>';
+}
+
+// Показать одну заявку справа: все поля, фото, кнопки статуса и поле ответа.
+async function showTicket(id) {
+  selectedId = id;
+  const t = await (await fetch("/tickets/" + id)).json();
+  const card = document.getElementById("card");
+  card.innerHTML = "";
+
+  const title = document.createElement("h2");
+  title.textContent = "Заявка №" + t.id;
+  card.append(title, statusLabel(t.status));
+
+  // textContent вместо innerHTML: текст пользователя не выполнится как HTML.
+  const fields = document.createElement("dl");
+  const add = (name, value) => {
+    const dt = document.createElement("dt"); dt.textContent = name;
+    const dd = document.createElement("dd"); dd.textContent = value || "—";
+    fields.append(dt, dd);
+  };
+  add("Тема", t.subject);
+  add("Что случилось", t.category + (t.problem !== "Другое" ? " — " + t.problem : ""));
+  add("Описание", t.description);
+  add("Кто", t.authorName + ", кабинет " + t.cabinet);
+  add("Компьютер", t.computer + " (вход: " + t.login + ")");
+  add("Создана", new Date(t.createdAt).toLocaleString("ru-RU"));
+  card.append(fields);
+
+  if (t.screenshot) {
+    const img = document.createElement("img");
+    img.src = "/tickets/" + t.id + "/screenshot";
+    img.alt = "Фото экрана";
+    card.append(img);
+  }
+
+  // Кнопки смены статуса.
+  const buttons = document.createElement("p");
+  for (const status of ["Новая", "В работе", "Решена"]) {
+    const button = document.createElement("button");
+    button.textContent = status;
+    button.disabled = status === t.status;
+    button.onclick = () => send("/tickets/" + t.id + "/status", "PATCH", { status: status });
+    buttons.append(button, " ");
+  }
+  card.append(buttons);
+
+  // Ответ пользователю.
+  const answer = document.createElement("textarea");
+  answer.placeholder = "Ответ пользователю. Он увидит его в боте.";
+  answer.value = t.answer;
+  const save = document.createElement("button");
+  save.textContent = "Сохранить ответ";
+  save.onclick = () => send("/tickets/" + t.id + "/answer", "PUT", { answer: answer.value });
+  card.append(answer, save);
+
+  loadList(); // подсветить выбранную строку
+}
+
+// Отправить изменение в API, затем обновить карточку и список.
+async function send(url, method, body) {
+  const response = await fetch(url, {
+    method: method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  if (!response.ok) alert("Ошибка: " + await response.text());
+  showTicket(selectedId);
+}
+
+function statusLabel(status) {
+  const span = document.createElement("span");
+  const colors = { "Новая": "new", "В работе": "work", "Решена": "done" };
+  span.className = "status " + colors[status];
+  span.textContent = status;
+  return span;
+}
+
+document.getElementById("filter").onchange = loadList;
+document.getElementById("refresh").onclick = loadList;
+setInterval(loadList, 15000); // новые заявки появятся сами раз в 15 секунд
+loadList();
+</script>
+</body>
+</html>

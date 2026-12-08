@@ -14,5 +14,5 @@ var debug = args.Contains("--debug");
 var profile = new UserProfile();
 profile.Load();
 
-var bot = new Bot(profile, new TicketSender(apiUrl, debug));
+var bot = new Bot(profile, new TicketSender(apiUrl, debug), new TicketUpdates(apiUrl, profile.Login));
 await bot.Run();

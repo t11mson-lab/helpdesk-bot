@@ -7,6 +7,7 @@ public class Bot
 {
     private readonly UserProfile profile;
     private readonly TicketSender sender;
+    private readonly TicketUpdates updates;
 
     // Ответы по текущей заявке. Каждый вопрос заполняет своё поле.
     private Category category = Catalog.Other;
@@ -15,10 +16,11 @@ public class Bot
     private string details = "";      // то, что он написал уже после выбора категории
     private string? screenshot; // путь к фото экрана, если прислали
 
-    public Bot(UserProfile profile, TicketSender sender)
+    public Bot(UserProfile profile, TicketSender sender, TicketUpdates updates)
     {
         this.profile = profile;
         this.sender = sender;
+        this.updates = updates;
     }
 
     // Главный цикл: читаем сообщение, собираем заявку, отправляем, ждём следующую.
@@ -26,13 +28,20 @@ public class Bot
     {
         Say("Здравствуйте! Это техподдержка. Напишите, что случилось.");
         Say("Если есть фото экрана — перетащите файл в это окно и нажмите Enter.");
-        Say("(чтобы закрыть бота, напишите «выход»)");
+        Say("Посмотреть свои заявки и ответы: «мои заявки». Закрыть бота: «выход».");
 
         while (true)
         {
+            await updates.ShowNew(); // ответы поддержки по прошлым заявкам
+
             var first = Ask();
             if (first == null) break;   // пользователь вышел
             if (first == "") continue;  // пустая строка — ждём дальше
+            if (first.ToLower() == "мои заявки")
+            {
+                await updates.ShowAll();
+                continue;
+            }
 
             var ticket = BuildTicket(first);
             if (ticket == null) break;

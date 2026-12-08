@@ -14,3 +14,6 @@ public record NewTicket(
 
 // Тело запроса на смену статуса.
 public record StatusChange(string Status);
+
+// Тело запроса с ответом специалиста.
+public record AnswerChange(string Answer);

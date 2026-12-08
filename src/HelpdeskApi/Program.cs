@@ -26,11 +26,13 @@ using (var scope = app.Services.CreateScope())
 
 app.UseSwagger();
 app.UseSwaggerUI();
+app.UseStaticFiles(); // отдаёт файлы из папки wwwroot — там страница админки admin.html
 
 string[] statuses = ["Новая", "В работе", "Решена"];
 
-// Главная страница сразу ведёт в Swagger.
-app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
+// Главная страница и /admin ведут на страницу техподдержки.
+app.MapGet("/", () => Results.Redirect("/admin.html")).ExcludeFromDescription();
+app.MapGet("/admin", () => Results.Redirect("/admin.html")).ExcludeFromDescription();
 
 // Создать заявку (это вызывает бот).
 app.MapPost("/tickets", async (NewTicket input, TicketDb db) =>
@@ -56,12 +58,15 @@ app.MapPost("/tickets", async (NewTicket input, TicketDb db) =>
 })
 .WithSummary("Создать заявку");
 
-// Список заявок, новые сверху. Можно отфильтровать по статусу.
-app.MapGet("/tickets", async (string? status, TicketDb db) =>
+// Список заявок, новые сверху. Можно отфильтровать по статусу
+// и по учётной записи (так бот находит заявки своего пользователя).
+app.MapGet("/tickets", async (string? status, string? login, TicketDb db) =>
 {
     var query = db.Tickets.AsQueryable();
     if (!string.IsNullOrWhiteSpace(status))
         query = query.Where(t => t.Status == status);
+    if (!string.IsNullOrWhiteSpace(login))
+        query = query.Where(t => t.Login == login);
     return await query.OrderByDescending(t => t.Id).ToListAsync();
 })
 .WithSummary("Список заявок");
@@ -85,6 +90,18 @@ app.MapPatch("/tickets/{id:int}/status", async (int id, StatusChange change, Tic
     return Results.Ok(ticket);
 })
 .WithSummary("Сменить статус");
+
+// Сотрудник поддержки пишет ответ. Пользователь увидит его в боте.
+app.MapPut("/tickets/{id:int}/answer", async (int id, AnswerChange change, TicketDb db) =>
+{
+    var ticket = await db.Tickets.FindAsync(id);
+    if (ticket is null) return Results.NotFound();
+
+    ticket.Answer = change.Answer.Trim();
+    await db.SaveChangesAsync();
+    return Results.Ok(ticket);
+})
+.WithSummary("Ответить на заявку");
 
 // Прикрепить фото экрана к заявке (бот вызывает после создания заявки).
 string[] imageTypes = [".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"];
