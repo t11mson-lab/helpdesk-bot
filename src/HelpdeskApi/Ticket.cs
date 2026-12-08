@@ -15,4 +15,5 @@ public class Ticket
     public string Login { get; set; } = "";           // учётная запись Windows/Linux
     public string Computer { get; set; } = "";        // имя компьютера
     public string Status { get; set; } = "Новая";     // Новая / В работе / Решена
+    public string Screenshot { get; set; } = "";      // имя файла фото экрана, "" — фото нет
 }

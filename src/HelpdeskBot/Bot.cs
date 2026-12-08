@@ -7,6 +7,7 @@ public class Bot
 {
     private readonly UserProfile profile;
     private readonly TicketSender sender;
+    private string? screenshot; // путь к фото экрана для текущей заявки (может не быть)
 
     public Bot(UserProfile profile, TicketSender sender)
     {
@@ -18,6 +19,7 @@ public class Bot
     public async Task Run()
     {
         Say("Здравствуйте! Это техподдержка. Напишите, что случилось.");
+        Say("Если есть фото экрана — перетащите файл в это окно и нажмите Enter.");
         Say("(чтобы закрыть бота, напишите «выход»)");
 
         while (true)
@@ -29,7 +31,8 @@ public class Bot
             var ticket = BuildTicket(first);
             if (ticket is null) break;
 
-            var id = await sender.Send(ticket);
+            var id = await sender.Send(ticket, screenshot);
+            screenshot = null; // следующая заявка начинается без фото
             Say(id is null
                 ? "Сейчас нет связи с сервером. Заявка сохранена на компьютере, сообщите о ней специалисту."
                 : $"Заявка №{id} принята: «{ticket.Subject}». Специалист свяжется с вами.");
@@ -167,13 +170,31 @@ public class Bot
     private static void Say(string text) => Console.WriteLine("Бот: " + text.Replace("\n", "\n     "));
 
     // Показать вопрос (если есть) и прочитать ответ. null — пользователь вышел.
-    private static string? Ask(string? question = null)
+    // Фото экрана можно прислать в любой момент: оно запоминается, а вопрос ждёт ответа дальше.
+    private string? Ask(string? question = null)
     {
         if (question is not null) Say(question);
-        Console.Write("> ");
-        var answer = Console.ReadLine();
-        if (answer is null) return null; // ввод закрыт (Ctrl+Z / Ctrl+D)
-        answer = answer.Trim();
-        return answer.ToLower() is "выход" or "exit" ? null : answer;
+        while (true)
+        {
+            Console.Write("> ");
+            var answer = Console.ReadLine();
+            if (answer is null) return null; // ввод закрыт (Ctrl+Z / Ctrl+D)
+            answer = answer.Trim();
+            if (answer.ToLower() is "выход" or "exit") return null;
+
+            var path = Screenshot.FindPath(answer);
+            if (path is null) return answer;
+
+            if (new FileInfo(path).Length > Screenshot.MaxBytes)
+            {
+                Say("Файл больше 10 МБ, такой не отправить. Можно продолжать без него.");
+            }
+            else
+            {
+                screenshot = path;
+                Say($"Фото прикреплено: {Path.GetFileName(path)}");
+            }
+            Say(question is null ? "Теперь напишите, что случилось." : "Продолжим: " + question.Split('\n')[0]);
+        }
     }
 }

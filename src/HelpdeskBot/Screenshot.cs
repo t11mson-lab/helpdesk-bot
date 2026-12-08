@@ -1,0 +1,21 @@
+namespace HelpdeskBot;
+
+// Фото экрана. Если перетащить файл в окно терминала, туда вставляется его путь,
+// иногда в кавычках: "C:\Users\Бахыт\Desktop\ошибка.png" или '/home/user/ошибка.png'.
+// Этот класс узнаёт такой путь в ответе пользователя.
+public static class Screenshot
+{
+    private static readonly string[] Extensions = [".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"];
+    public const long MaxBytes = 10 * 1024 * 1024; // 10 МБ
+
+    // Если весь ответ — путь к картинке, вернуть этот путь, иначе null.
+    public static string? FindPath(string answer)
+    {
+        var path = answer.Trim().Trim('"', '\'');
+        if (path.StartsWith("file://")) path = Uri.UnescapeDataString(path[7..]);
+        path = path.Replace("\\ ", " "); // в Linux пробелы в пути экранируются: ошибка\ 1.png
+
+        if (path == "" || !Extensions.Contains(Path.GetExtension(path).ToLower())) return null;
+        return File.Exists(path) ? Path.GetFullPath(path) : null;
+    }
+}

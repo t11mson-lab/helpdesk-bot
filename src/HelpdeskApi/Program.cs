@@ -1,4 +1,5 @@
 using HelpdeskApi;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -6,6 +7,10 @@ var builder = WebApplication.CreateBuilder(args);
 // Где лежит файл базы. В Docker это папка /data (её сохраняет volume).
 var dbPath = builder.Configuration["DB_PATH"] ?? "helpdesk.db";
 builder.Services.AddDbContext<TicketDb>(options => options.UseSqlite($"Data Source={dbPath}"));
+
+// Фото экрана лежат файлами рядом с базой, в папке screenshots.
+var screenshotFolder = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dbPath))!, "screenshots");
+Directory.CreateDirectory(screenshotFolder);
 
 // Swagger: описание API и страница /swagger, где можно вызвать любой метод из браузера.
 builder.Services.AddEndpointsApiExplorer();
@@ -80,5 +85,41 @@ app.MapPatch("/tickets/{id:int}/status", async (int id, StatusChange change, Tic
     return Results.Ok(ticket);
 })
 .WithSummary("Сменить статус");
+
+// Прикрепить фото экрана к заявке (бот вызывает после создания заявки).
+string[] imageTypes = [".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"];
+app.MapPost("/tickets/{id:int}/screenshot", async (int id, IFormFile file, TicketDb db) =>
+{
+    var ticket = await db.Tickets.FindAsync(id);
+    if (ticket is null) return Results.NotFound();
+
+    var extension = Path.GetExtension(file.FileName).ToLower();
+    if (!imageTypes.Contains(extension))
+        return Results.BadRequest("Нужна картинка: " + string.Join(", ", imageTypes));
+    if (file.Length == 0 || file.Length > 10 * 1024 * 1024)
+        return Results.BadRequest("Размер файла — от 1 байта до 10 МБ.");
+
+    // Имя файла задаём сами (номер заявки), а не берём от клиента: так безопаснее.
+    var name = id + extension;
+    using (var stream = File.Create(Path.Combine(screenshotFolder, name)))
+        await file.CopyToAsync(stream);
+
+    ticket.Screenshot = name;
+    await db.SaveChangesAsync();
+    return Results.Ok(ticket);
+})
+.DisableAntiforgery() // запрос приходит от консольного бота, а не из HTML-формы
+.WithSummary("Прикрепить фото экрана");
+
+// Скачать фото экрана заявки.
+app.MapGet("/tickets/{id:int}/screenshot", async (int id, TicketDb db) =>
+{
+    var ticket = await db.Tickets.FindAsync(id);
+    if (ticket is null || ticket.Screenshot == "") return Results.NotFound();
+
+    new FileExtensionContentTypeProvider().TryGetContentType(ticket.Screenshot, out var contentType);
+    return Results.File(Path.Combine(screenshotFolder, ticket.Screenshot), contentType ?? "application/octet-stream");
+})
+.WithSummary("Фото экрана заявки");
 
 app.Run();
