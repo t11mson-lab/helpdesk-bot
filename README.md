@@ -20,6 +20,8 @@
 | `src/HelpdeskApi` | API заявок, запуск через `docker compose` |
 | `docker-compose.yml` | Запуск API |
 
+Какой софт нужен для разработки (Windows, Linux-скрипты, Docker) — [docs/software.md](docs/software.md).
+
 ## Запуск
 
 Нужен [.NET 10 SDK](https://dotnet.microsoft.com/download) (для бота) и Docker (для API).
