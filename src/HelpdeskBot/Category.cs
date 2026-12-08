@@ -15,10 +15,10 @@ public class Category
     public int Number { get; }          // цифра в меню
     public string Title { get; }        // как видит пользователь: «Принтер / сканер»
     public string ShortTitle { get; }   // для темы заявки: «Принтер»
-    public string[] Options { get; }    // уточняющие варианты (второй вопрос)
+    public Option[] Options { get; }    // уточняющие варианты (второй вопрос), последний — «Другое»
     private readonly string[] keywords; // слова, по которым категорию можно угадать
 
-    public Category(int number, string title, string shortTitle, string[] options, string[] keywords)
+    public Category(int number, string title, string shortTitle, Option[] options, string[] keywords)
     {
         Number = number;
         Title = title;

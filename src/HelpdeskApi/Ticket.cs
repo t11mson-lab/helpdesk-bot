@@ -15,6 +15,8 @@ public class Ticket
     public string Subject { get; set; } = "";         // тема: «Принтер: не печатает, каб. 34, Бахыт»
     public string Category { get; set; } = "";        // вид работ: «Принтер / сканер»
     public string Problem { get; set; } = "";         // уточнение: «Не печатает / не сканирует»
+    public int WorkTypeId { get; set; }               // вид работ из справочника поддержки: 142
+    public string WorkType { get; set; } = "";        // его название: «МФУ - Настройка работы»
     public string Description { get; set; } = "";     // текст пользователя своими словами
     public string AuthorName { get; set; } = "";      // как представился сотрудник
     public string Location { get; set; } = "";        // где находится: «каб. 34», «склад»

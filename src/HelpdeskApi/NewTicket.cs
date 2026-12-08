@@ -12,6 +12,8 @@ public record NewTicket(
     string Subject,
     string Category,
     string Problem,
+    int WorkTypeId,
+    string WorkType,
     string Description,
     string AuthorName,
     string Location,

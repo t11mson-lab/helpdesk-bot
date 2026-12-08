@@ -106,6 +106,7 @@ async function showTicket(id) {
   };
   add("Тема", t.subject);
   add("Что случилось", t.category + (t.problem !== "Другое" ? " — " + t.problem : ""));
+  add("Вид работ", t.workType ? t.workTypeId + " · " + t.workType : "");
   add("Описание", t.description);
   add("Кто и где", t.authorName + ", " + t.location);
   add("Компьютер", t.computer + " (вход: " + t.login + ")");

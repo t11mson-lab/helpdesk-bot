@@ -23,7 +23,7 @@ public class Bot
 
     // Ответы по текущей заявке. Каждый вопрос заполняет своё поле.
     private Category category = Catalog.Other;
-    private string problem = "Другое";
+    private Option problem = Catalog.Other.Options[0]; // выбранный вариант (по умолчанию «Другое»)
     private string description = "";  // всё, что человек написал о проблеме
     private string details = "";      // то, что он написал уже после выбора категории
     private string? screenshot; // путь к фото экрана, если прислали
@@ -71,7 +71,7 @@ public class Bot
     private TicketData? BuildTicket(string first)
     {
         category = Catalog.Other;
-        problem = "Другое";
+        problem = Catalog.Other.Options[0];
         description = "";
         details = "";
 
@@ -83,7 +83,9 @@ public class Bot
         return new TicketData(
             Subject: MakeSubject(),
             Category: category.Title,
-            Problem: problem,
+            Problem: problem.Title,
+            WorkTypeId: problem.WorkTypeId,
+            WorkType: problem.WorkType,
             Description: description,
             AuthorName: profile.Name,
             Location: profile.Location,
@@ -145,7 +147,8 @@ public class Bot
     // Вопрос 2: что именно (если у категории есть варианты).
     private bool AskProblem()
     {
-        if (category.Options.Length == 0) return true;
+        problem = category.Options[category.Options.Length - 1]; // пока не выбрал — «Другое»
+        if (category.Options.Length == 1) return true;           // кроме «Другое» вариантов нет
 
         while (true)
         {
@@ -173,10 +176,10 @@ public class Bot
     // Если проблема понятна из меню, спрашиваем, только когда человек вообще ничего не написал.
     private bool AskDescription()
     {
-        if (problem == "Другое" && details != "") return true;
-        if (problem != "Другое" && description != "") return true;
+        if (problem.Title == "Другое" && details != "") return true;
+        if (problem.Title != "Другое" && description != "") return true;
 
-        var question = problem == "Другое"
+        var question = problem.Title == "Другое"
             ? "Опишите проблему в двух словах:"
             : "Если хотите, добавьте пару слов (или просто нажмите Enter):";
         var answer = Ask(question);
@@ -202,8 +205,8 @@ public class Bot
     private string MakeSubject()
     {
         // Что писать в теме: вариант из меню, а если «Другое» — слова самого человека.
-        var what = problem;
-        if (problem == "Другое") what = details;
+        var what = problem.Title;
+        if (problem.Title == "Другое") what = details;
         if (what == "") what = description;
         if (what == "") what = "без описания";
         if (what.Length > 50) what = what.Substring(0, 50) + "…";
@@ -215,7 +218,7 @@ public class Bot
     {
         var text = $"{category.Title}. Что именно?";
         for (int i = 0; i < category.Options.Length; i++)
-            text += $"\n  {i + 1} - {category.Options[i]}";
+            text += $"\n  {i + 1} - {category.Options[i].Title}";
         return text;
     }
 
