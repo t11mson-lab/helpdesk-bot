@@ -98,7 +98,7 @@ async function showTicket(id) {
   add("Тема", t.subject);
   add("Что случилось", t.category + (t.problem !== "Другое" ? " — " + t.problem : ""));
   add("Описание", t.description);
-  add("Кто", t.authorName + ", кабинет " + t.cabinet);
+  add("Кто и где", t.authorName + ", " + t.location);
   add("Компьютер", t.computer + " (вход: " + t.login + ")");
   add("Создана", new Date(t.createdAt).toLocaleString("ru-RU"));
   card.append(fields);

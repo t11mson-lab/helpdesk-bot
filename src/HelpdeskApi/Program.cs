@@ -50,7 +50,7 @@ app.MapPost("/tickets", async (NewTicket input, TicketDb db) =>
         Problem = input.Problem,
         Description = input.Description,
         AuthorName = input.AuthorName,
-        Cabinet = input.Cabinet,
+        Location = input.Location,
         Login = input.Login,
         Computer = input.Computer
     };

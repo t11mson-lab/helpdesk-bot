@@ -64,7 +64,7 @@ public class TicketSender
         Console.WriteLine($"    Что случилось:  {what}");
         if (ticket.Description != "")
             Console.WriteLine($"    Ваши слова:     {ticket.Description}");
-        Console.WriteLine($"    Кто и где:      {ticket.AuthorName}, кабинет {ticket.Cabinet}");
+        Console.WriteLine($"    Кто и где:      {ticket.AuthorName}, {ticket.Location}");
         Console.WriteLine($"    Компьютер:      {ticket.Computer}");
         if (screenshot != null)
             Console.WriteLine($"    Фото экрана:    {Path.GetFileName(screenshot)}");

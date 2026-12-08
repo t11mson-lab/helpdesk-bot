@@ -1,17 +1,17 @@
 namespace HelpdeskBot;
 
-// Кто пишет в поддержку. Имя и кабинет спрашиваем один раз и запоминаем в файле
+// Кто пишет в поддержку. Имя и место (кабинет или участок) спрашиваем один раз и запоминаем в файле
 // в папке бота (см. AppFolder): туда можно писать без прав администратора.
 public class UserProfile
 {
     public string Name { get; private set; } = "";
-    public string Cabinet { get; private set; } = "";
+    public string Location { get; private set; } = "";
 
     // Учётную запись и имя компьютера берём у системы, пользователя не спрашиваем.
     public string Login { get; } = Environment.UserName;
     public string Computer { get; } = Environment.MachineName;
 
-    public bool IsFilled => Name != "" && Cabinet != "";
+    public bool IsFilled => Name != "" && Location != "";
 
     private static readonly string FilePath = Path.Combine(AppFolder.Path, "profile.txt");
 
@@ -23,35 +23,36 @@ public class UserProfile
         if (lines.Length >= 2)
         {
             Name = lines[0];
-            Cabinet = lines[1];
+            Location = lines[1];
         }
     }
 
-    // Разобрать ответ вида «Бахыт, 34» и сохранить.
+    // Разобрать ответ вида «Бахыт, каб. 34» и сохранить.
     public void Fill(string answer)
     {
         answer = answer.Trim();
 
-        // Делим по запятой, а если её нет («Бахыт 34») — по последнему пробелу.
+        // Делим по запятой, а если её нет («Бахыт склад 2») — по первому пробелу:
+        // первое слово — имя, остальное — место.
         int split = answer.IndexOf(',');
-        if (split < 0) split = answer.LastIndexOf(' ');
+        if (split < 0) split = answer.IndexOf(' ');
 
         if (split > 0)
         {
             Name = answer.Substring(0, split).Trim();
-            Cabinet = answer.Substring(split + 1).Trim();
+            Location = answer.Substring(split + 1).Trim();
         }
         else
         {
             Name = answer;
-            Cabinet = "не указан";
+            Location = "не указано";
         }
         if (Name == "") Name = Login;
 
         try
         {
             Directory.CreateDirectory(AppFolder.Path);
-            File.WriteAllLines(FilePath, [Name, Cabinet]);
+            File.WriteAllLines(FilePath, [Name, Location]);
         }
         catch (Exception)
         {

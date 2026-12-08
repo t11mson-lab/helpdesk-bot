@@ -8,6 +8,6 @@ public record TicketData(
     string Problem,
     string Description,
     string AuthorName,
-    string Cabinet,
+    string Location,
     string Login,
     string Computer);

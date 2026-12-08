@@ -8,7 +8,7 @@ public record NewTicket(
     string Problem,
     string Description,
     string AuthorName,
-    string Cabinet,
+    string Location,
     string Login,
     string Computer);
 

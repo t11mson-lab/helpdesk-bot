@@ -11,7 +11,7 @@ public class Ticket
     public string Problem { get; set; } = "";         // уточнение: «Не печатает / не сканирует»
     public string Description { get; set; } = "";     // текст пользователя своими словами
     public string AuthorName { get; set; } = "";      // как представился сотрудник
-    public string Cabinet { get; set; } = "";         // участок / кабинет
+    public string Location { get; set; } = "";        // где находится: «каб. 34», «склад»
     public string Login { get; set; } = "";           // учётная запись Windows/Linux
     public string Computer { get; set; } = "";        // имя компьютера
     public string Status { get; set; } = "Новая";     // Новая / В работе / Решена

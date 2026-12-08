@@ -68,7 +68,7 @@ public class Bot
         if (!AskCategory(first)) return null;
         if (!AskProblem()) return null;
         if (!AskDescription()) return null;
-        if (!AskNameAndCabinet()) return null;
+        if (!AskNameAndLocation()) return null;
 
         return new TicketData(
             Subject: MakeSubject(),
@@ -76,7 +76,7 @@ public class Bot
             Problem: problem,
             Description: description,
             AuthorName: profile.Name,
-            Cabinet: profile.Cabinet,
+            Location: profile.Location,
             Login: profile.Login,
             Computer: profile.Computer);
     }
@@ -164,12 +164,12 @@ public class Bot
         return true;
     }
 
-    // Имя и кабинет — только при самом первом обращении с этого компьютера.
-    private bool AskNameAndCabinet()
+    // Имя и место — только при самом первом обращении с этого компьютера.
+    private bool AskNameAndLocation()
     {
         if (profile.IsFilled) return true;
 
-        var answer = Ask("Последний вопрос, больше не спрошу: как вас зовут и номер кабинета?\nНапример: Бахыт, 34");
+        var answer = Ask("Последний вопрос, больше не спрошу: как вас зовут и где вы находитесь (кабинет или участок)?\nНапример: Бахыт, каб. 34");
         if (answer == null) return false;
 
         profile.Fill(answer);
@@ -186,7 +186,7 @@ public class Bot
         if (what == "") what = "без описания";
         if (what.Length > 50) what = what.Substring(0, 50) + "…";
         what = char.ToLower(what[0]) + what.Substring(1);
-        return $"{category.ShortTitle}: {what}, каб. {profile.Cabinet}, {profile.Name}";
+        return $"{category.ShortTitle}: {what}, {profile.Location}, {profile.Name}";
     }
 
     private string OptionsText()
