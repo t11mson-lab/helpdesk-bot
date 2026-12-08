@@ -25,7 +25,9 @@ var builder = WebApplication.CreateBuilder(args);
 var dbPath = builder.Configuration["DB_PATH"] ?? "helpdesk.db";
 builder.Services.AddDbContext<TicketDb>(options => options.UseSqlite($"Data Source={dbPath}"));
 
-// Фото экрана лежат файлами рядом с базой, в папке screenshots.
+// Фото лежат файлами рядом с базой, в папке screenshots.
+// Лимит размера запроса — 110 МБ, чтобы прошло фото до 100 МБ (по умолчанию Kestrel пускает 30 МБ).
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 110 * 1024 * 1024);
 var screenshotFolder = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dbPath))!, "screenshots");
 Directory.CreateDirectory(screenshotFolder);
 
@@ -220,8 +222,8 @@ app.MapPatch("/tickets/{id:int}/work-type", async (int id, WorkTypeChange change
 .RequireAuthorization()
 .WithSummary("Сменить вид работ");
 
-// Прикрепить фото экрана к заявке (бот вызывает после создания заявки).
-string[] imageTypes = [".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"];
+// Прикрепить фото к заявке (бот вызывает после создания заявки).
+string[] imageTypes = [".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".heic", ".tif", ".tiff"];
 app.MapPost("/tickets/{id:int}/screenshot", async (int id, IFormFile file, TicketDb db) =>
 {
     var ticket = await db.Tickets.FindAsync(id);
@@ -230,8 +232,8 @@ app.MapPost("/tickets/{id:int}/screenshot", async (int id, IFormFile file, Ticke
     var extension = Path.GetExtension(file.FileName).ToLower();
     if (!imageTypes.Contains(extension))
         return Results.BadRequest("Нужна картинка: " + string.Join(", ", imageTypes));
-    if (file.Length == 0 || file.Length > 10 * 1024 * 1024)
-        return Results.BadRequest("Размер файла — от 1 байта до 10 МБ.");
+    if (file.Length == 0 || file.Length > 100 * 1024 * 1024)
+        return Results.BadRequest("Размер файла — от 1 байта до 100 МБ.");
 
     // Имя файла задаём сами (номер заявки), а не берём от клиента: так безопаснее.
     var name = id + extension;
@@ -243,9 +245,9 @@ app.MapPost("/tickets/{id:int}/screenshot", async (int id, IFormFile file, Ticke
     return Results.Ok(ticket);
 })
 .DisableAntiforgery() // запрос приходит от консольного бота, а не из HTML-формы
-.WithSummary("Прикрепить фото экрана");
+.WithSummary("Прикрепить фото");
 
-// Скачать фото экрана заявки.
+// Скачать фото заявки.
 app.MapGet("/tickets/{id:int}/screenshot", async (int id, TicketDb db) =>
 {
     var ticket = await db.Tickets.FindAsync(id);
@@ -255,6 +257,6 @@ app.MapGet("/tickets/{id:int}/screenshot", async (int id, TicketDb db) =>
     return Results.File(Path.Combine(screenshotFolder, ticket.Screenshot), contentType ?? "application/octet-stream");
 })
 .RequireAuthorization()
-.WithSummary("Фото экрана заявки");
+.WithSummary("Фото заявки");
 
 app.Run();

@@ -26,7 +26,7 @@ public class Bot
     private Option problem = Catalog.Other.Options[0]; // выбранный вариант (по умолчанию «Другое»)
     private string description = "";  // всё, что человек написал о проблеме
     private string details = "";      // то, что он написал уже после выбора категории
-    private string? screenshot; // путь к фото экрана, если прислали
+    private string? screenshot; // путь к фото, если прислали
 
     public Bot(UserProfile profile, TicketSender sender, MyTickets myTickets)
     {
@@ -39,7 +39,7 @@ public class Bot
     public async Task Run()
     {
         Say("Здравствуйте! Это техподдержка. Напишите, что случилось.");
-        Say("Если есть фото экрана — перетащите файл в это окно и нажмите Enter.");
+        Say("Если есть фото или скриншот — перетащите файл в это окно и нажмите Enter.");
         Say("Посмотреть свои заявки и ответы: «мои заявки». Закрыть бота: «выход».");
 
         while (true)
@@ -256,7 +256,7 @@ public class Bot
     private static void Say(string text) => Console.WriteLine("Бот: " + text.Replace("\n", "\n     "));
 
     // Показать вопрос (если есть) и прочитать ответ. null — пользователь вышел.
-    // Фото экрана можно прислать в любой момент: оно запоминается, а вопрос ждёт ответа дальше.
+    // Фото можно прислать в любой момент: оно запоминается, а вопрос ждёт ответа дальше.
     private string? Ask(string? question = null)
     {
         if (question != null) Say(question);

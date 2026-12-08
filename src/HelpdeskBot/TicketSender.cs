@@ -21,7 +21,7 @@ public class TicketSender
 {
     private readonly string apiUrl;
     private readonly bool debug;
-    private readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(30) };
+    private readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(120) };
 
     // Русские буквы в JSON показываем как есть, а не кодами А.
     private static readonly JsonSerializerOptions Json = new()
@@ -36,7 +36,7 @@ public class TicketSender
         this.debug = debug;
     }
 
-    // Отправить заявку и, если есть, фото экрана.
+    // Отправить заявку и, если есть, фото.
     // Возвращает номер заявки или null, если отправить не удалось.
     public async Task<int?> Send(TicketData ticket, string? screenshot)
     {
@@ -76,7 +76,7 @@ public class TicketSender
         Console.WriteLine($"    Кто и где:      {ticket.AuthorName}, {ticket.Location}");
         Console.WriteLine($"    Компьютер:      {ticket.Computer}");
         if (screenshot != null)
-            Console.WriteLine($"    Фото экрана:    {Path.GetFileName(screenshot)}");
+            Console.WriteLine($"    Фото:           {Path.GetFileName(screenshot)}");
         Console.WriteLine();
     }
 
