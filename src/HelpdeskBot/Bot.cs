@@ -7,7 +7,12 @@ public class Bot
 {
     private readonly UserProfile profile;
     private readonly TicketSender sender;
-    private string? screenshot; // путь к фото экрана для текущей заявки (может не быть)
+
+    // Ответы по текущей заявке. Каждый вопрос заполняет своё поле.
+    private Category category = Catalog.Other;
+    private string problem = "Другое";
+    private string description = "";
+    private string? screenshot; // путь к фото экрана, если прислали
 
     public Bot(UserProfile profile, TicketSender sender)
     {
@@ -25,110 +30,37 @@ public class Bot
         while (true)
         {
             var first = Ask();
-            if (first is null) break;   // пользователь вышел
+            if (first == null) break;   // пользователь вышел
             if (first == "") continue;  // пустая строка — ждём дальше
 
             var ticket = BuildTicket(first);
-            if (ticket is null) break;
+            if (ticket == null) break;
 
             var id = await sender.Send(ticket, screenshot);
-            screenshot = null; // следующая заявка начинается без фото
-            Say(id is null
-                ? "Сейчас нет связи с сервером. Заявка сохранена на компьютере, сообщите о ней специалисту."
-                : $"Заявка №{id} принята: «{ticket.Subject}». Специалист свяжется с вами.");
+            screenshot = null; // фото ушло с этой заявкой, следующая начнётся без него
+            if (id == null)
+                Say("Сейчас нет связи с сервером. Заявка сохранена на компьютере, сообщите о ней специалисту.");
+            else
+                Say($"Заявка №{id} принята. Специалист свяжется с вами.");
             Say("Если есть ещё вопрос — просто напишите.");
         }
         Say("До свидания!");
     }
 
-    // Собрать заявку. Возвращает null, если пользователь вышел посреди диалога.
+    // Собрать заявку: по очереди задаём вопросы. null — пользователь вышел посреди диалога.
     private TicketData? BuildTicket(string first)
     {
-        Category? category = null;
-        string description = "";
+        category = Catalog.Other;
+        problem = "Другое";
+        description = "";
 
-        // Вариант 1: человек сразу написал цифру из меню, например «2 не печатает».
-        var (number, rest) = SplitNumber(first);
-        if (number is not null)
-        {
-            category = Catalog.FindByNumber(number.Value);
-            description = rest;
-        }
-
-        // Вариант 2: написал словами, например «не печатает принтер» — угадываем и просим подтвердить.
-        if (category is null)
-        {
-            var guess = Catalog.Guess(first);
-            if (guess is not null)
-            {
-                var answer = Ask($"Похоже, это «{guess.Title}». Верно?\n  1 - да\n  2 - нет");
-                if (answer is null) return null;
-                description = first; // текст пригодится в любом случае
-                if (answer.StartsWith('1') || answer.ToLower().StartsWith("да"))
-                    category = guess;
-            }
-        }
-
-        // Вариант 3: просто поздоровался или угадать не вышло — показываем меню.
-        if (category is null)
-        {
-            var answer = Ask(Catalog.Menu() + "\nМожно сразу с описанием, например: 2 не печатает");
-            if (answer is null) return null;
-
-            (number, rest) = SplitNumber(answer);
-            category = number is null ? null : Catalog.FindByNumber(number.Value);
-            if (category is null)
-            {
-                // Цифру не написал. Не мучаем повторным вопросом: пробуем угадать, иначе «Другое».
-                category = Catalog.Guess(answer) ?? Catalog.Other;
-                description = Join(description, answer);
-            }
-            else
-            {
-                description = Join(description, rest);
-            }
-        }
-
-        // Второй вопрос: что именно (если у категории есть варианты).
-        string problem = "Другое";
-        if (category.Options.Length > 0)
-        {
-            var answer = Ask(OptionsText(category));
-            if (answer is null) return null;
-
-            var (option, optionText) = SplitNumber(answer);
-            if (option is >= 1 && option <= category.Options.Length)
-            {
-                problem = category.Options[option.Value - 1];
-                description = Join(description, optionText);
-            }
-            else
-            {
-                description = Join(description, answer);
-            }
-        }
-
-        // Третий вопрос: описание своими словами, если его ещё нет.
-        if (description == "")
-        {
-            var text = problem == "Другое"
-                ? "Опишите проблему в двух словах:"
-                : "Если хотите, добавьте пару слов (или просто нажмите Enter):";
-            var answer = Ask(text);
-            if (answer is null) return null;
-            description = answer;
-        }
-
-        // Имя и кабинет — только при самом первом обращении с этого компьютера.
-        if (!profile.IsFilled)
-        {
-            var answer = Ask("Последний вопрос, больше не спрошу: как вас зовут и номер кабинета?\nНапример: Бахыт, 34");
-            if (answer is null) return null;
-            profile.Fill(answer);
-        }
+        if (!AskCategory(first)) return null;
+        if (!AskProblem()) return null;
+        if (!AskDescription()) return null;
+        if (!AskNameAndCabinet()) return null;
 
         return new TicketData(
-            Subject: MakeSubject(category, problem, description),
+            Subject: MakeSubject(),
             Category: category.Title,
             Problem: problem,
             Description: description,
@@ -138,34 +70,139 @@ public class Bot
             Computer: profile.Computer);
     }
 
+    // Вопрос 1: что случилось (категория). Возвращает false, если пользователь вышел.
+    private bool AskCategory(string first)
+    {
+        // Сразу написал цифру из меню, например «2 не печатает».
+        var chosen = FromMenu(first, out var text);
+        if (chosen != null)
+        {
+            category = chosen;
+            description = text;
+            return true;
+        }
+
+        // Написал словами, например «не печатает принтер» — угадываем и просим подтвердить.
+        var guess = Catalog.Guess(first);
+        if (guess != null)
+        {
+            description = first; // текст пригодится в любом случае
+            var answer = Ask($"Похоже, это «{guess.Title}». Верно?\n  1 - да\n  2 - нет");
+            if (answer == null) return false;
+            if (answer.StartsWith("1") || answer.ToLower().StartsWith("да"))
+            {
+                category = guess;
+                return true;
+            }
+        }
+
+        // Просто поздоровался или угадали неверно — показываем меню.
+        var reply = Ask(Catalog.Menu() + "\nМожно сразу с описанием, например: 2 не печатает");
+        if (reply == null) return false;
+
+        chosen = FromMenu(reply, out text);
+        if (chosen != null)
+        {
+            category = chosen;
+            description = AddText(description, text);
+        }
+        else
+        {
+            // Цифру не написал. Не мучаем повторным вопросом: пробуем угадать, иначе «Другое».
+            category = Catalog.Guess(reply) ?? Catalog.Other;
+            description = AddText(description, reply);
+        }
+        return true;
+    }
+
+    // Вопрос 2: что именно (если у категории есть варианты).
+    private bool AskProblem()
+    {
+        if (category.Options.Length == 0) return true;
+
+        var answer = Ask(OptionsText());
+        if (answer == null) return false;
+
+        if (ReadNumber(answer, out int number, out string text) && number >= 1 && number <= category.Options.Length)
+        {
+            problem = category.Options[number - 1];
+            description = AddText(description, text);
+        }
+        else
+        {
+            description = AddText(description, answer); // ответил словами — сохраним как описание
+        }
+        return true;
+    }
+
+    // Вопрос 3: пара слов своими словами, если описания ещё нет.
+    private bool AskDescription()
+    {
+        if (description != "") return true;
+
+        var question = problem == "Другое"
+            ? "Опишите проблему в двух словах:"
+            : "Если хотите, добавьте пару слов (или просто нажмите Enter):";
+        var answer = Ask(question);
+        if (answer == null) return false;
+
+        description = answer;
+        return true;
+    }
+
+    // Имя и кабинет — только при самом первом обращении с этого компьютера.
+    private bool AskNameAndCabinet()
+    {
+        if (profile.IsFilled) return true;
+
+        var answer = Ask("Последний вопрос, больше не спрошу: как вас зовут и номер кабинета?\nНапример: Бахыт, 34");
+        if (answer == null) return false;
+
+        profile.Fill(answer);
+        return true;
+    }
+
     // Тема для специалиста: «Принтер: не печатает / не сканирует, каб. 34, Бахыт».
-    private string MakeSubject(Category category, string problem, string description)
+    private string MakeSubject()
     {
         var what = problem != "Другое" ? problem : description;
         if (what == "") what = "без описания";
-        if (what.Length > 50) what = what[..50] + "…";
-        what = char.ToLower(what[0]) + what[1..];
+        if (what.Length > 50) what = what.Substring(0, 50) + "…";
+        what = char.ToLower(what[0]) + what.Substring(1);
         return $"{category.ShortTitle}: {what}, каб. {profile.Cabinet}, {profile.Name}";
     }
 
-    private static string OptionsText(Category category)
+    private string OptionsText()
     {
-        var lines = category.Options.Select((option, index) => $"  {index + 1} - {option}");
-        return $"{category.Title}. Что именно?\n" + string.Join("\n", lines);
+        var text = $"{category.Title}. Что именно?";
+        for (int i = 0; i < category.Options.Length; i++)
+            text += $"\n  {i + 1} - {category.Options[i]}";
+        return text;
     }
 
-    // «2 не печатает» → (2, "не печатает»); «привет» → (null, "привет").
-    private static (int? Number, string Text) SplitNumber(string text)
+    // Если ответ начинается с цифры из меню — вернуть категорию, остаток текста — в text.
+    private static Category? FromMenu(string answer, out string text)
     {
-        text = text.Trim();
-        int digits = 0;
-        while (digits < text.Length && char.IsDigit(text[digits])) digits++;
-        if (digits == 0 || digits > 2) return (null, text);
-        return (int.Parse(text[..digits]), text[digits..].Trim(' ', '.', ',', '-', ')'));
+        if (ReadNumber(answer, out int number, out text))
+            return Catalog.FindByNumber(number);
+        return null;
     }
 
-    private static string Join(string first, string second) =>
-        string.Join(". ", new[] { first, second }.Where(part => part != ""));
+    // «2 не печатает» → number = 2, text = «не печатает». Нет цифры в начале → false.
+    private static bool ReadNumber(string answer, out int number, out string text)
+    {
+        var parts = answer.Trim().Split(' ', 2); // делим по первому пробелу
+        text = parts.Length > 1 ? parts[1].Trim() : "";
+        return int.TryParse(parts[0].TrimEnd('.', ')'), out number);
+    }
+
+    // Склеить два куска описания через точку, пропуская пустые.
+    private static string AddText(string text, string more)
+    {
+        if (more == "") return text;
+        if (text == "") return more;
+        return text + ". " + more;
+    }
 
     private static void Say(string text) => Console.WriteLine("Бот: " + text.Replace("\n", "\n     "));
 
@@ -173,17 +210,17 @@ public class Bot
     // Фото экрана можно прислать в любой момент: оно запоминается, а вопрос ждёт ответа дальше.
     private string? Ask(string? question = null)
     {
-        if (question is not null) Say(question);
+        if (question != null) Say(question);
         while (true)
         {
             Console.Write("> ");
             var answer = Console.ReadLine();
-            if (answer is null) return null; // ввод закрыт (Ctrl+Z / Ctrl+D)
+            if (answer == null) return null; // ввод закрыт (Ctrl+Z / Ctrl+D)
             answer = answer.Trim();
-            if (answer.ToLower() is "выход" or "exit") return null;
+            if (answer.ToLower() == "выход" || answer.ToLower() == "exit") return null;
 
             var path = Screenshot.FindPath(answer);
-            if (path is null) return answer;
+            if (path == null) return answer; // обычный ответ
 
             if (new FileInfo(path).Length > Screenshot.MaxBytes)
             {
@@ -194,7 +231,9 @@ public class Bot
                 screenshot = path;
                 Say($"Фото прикреплено: {Path.GetFileName(path)}");
             }
-            Say(question is null ? "Теперь напишите, что случилось." : "Продолжим: " + question.Split('\n')[0]);
+
+            if (question == null) Say("Теперь напишите, что случилось.");
+            else Say("Продолжим: " + question.Split('\n')[0]);
         }
     }
 }

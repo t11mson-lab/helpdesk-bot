@@ -4,11 +4,14 @@ using System.Text.Json;
 
 namespace HelpdeskBot;
 
-// Отправка заявки в API. Перед отправкой показывает в терминале, какие данные уходят.
+// Отправка заявки в API.
+// Перед отправкой показывает пользователю простыми словами, что уходит в поддержку.
+// В режиме разработчика (--debug) дополнительно печатает адрес и JSON запроса.
 // Если API недоступен, сохраняет заявку (и фото) в файл, чтобы она не потерялась.
 public class TicketSender
 {
     private readonly string apiUrl;
+    private readonly bool debug;
     private readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(30) };
 
     // Русские буквы в JSON показываем как есть, а не кодами А.
@@ -18,18 +21,18 @@ public class TicketSender
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    public TicketSender(string apiUrl)
+    public TicketSender(string apiUrl, bool debug)
     {
         this.apiUrl = apiUrl.TrimEnd('/');
+        this.debug = debug;
     }
 
     // Отправить заявку и, если есть, фото экрана.
     // Возвращает номер заявки или null, если отправить не удалось.
     public async Task<int?> Send(TicketData ticket, string? screenshot)
     {
-        Console.WriteLine();
-        Console.WriteLine($"[Отправка] POST {apiUrl}/tickets");
-        Console.WriteLine(JsonSerializer.Serialize(ticket, Json));
+        ShowToUser(ticket, screenshot);
+        Debug($"POST {apiUrl}/tickets\n{JsonSerializer.Serialize(ticket, Json)}");
 
         int id;
         try
@@ -39,24 +42,40 @@ public class TicketSender
             var created = await response.Content.ReadFromJsonAsync<CreatedTicket>();
             id = created!.Id;
         }
-        catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+        catch (Exception error) // нет сети, сервер выключен или вернул ошибку
         {
             var file = SaveUnsent(ticket, screenshot);
-            Console.WriteLine($"[Отправка] API недоступен ({error.Message}). Заявка сохранена: {file}");
+            Debug($"API недоступен: {error.Message}\nЗаявка сохранена: {file}");
             return null;
         }
 
-        if (screenshot is not null)
+        if (screenshot != null)
             await SendScreenshot(id, screenshot);
         return id;
+    }
+
+    // Что увидит обычный пользователь — без технических слов.
+    private static void ShowToUser(TicketData ticket, string? screenshot)
+    {
+        var what = ticket.Problem == "Другое" ? ticket.Category : ticket.Category + " — " + ticket.Problem.ToLower();
+
+        Console.WriteLine();
+        Console.WriteLine("  Передаём в техподдержку:");
+        Console.WriteLine($"    Что случилось:  {what}");
+        if (ticket.Description != "")
+            Console.WriteLine($"    Ваши слова:     {ticket.Description}");
+        Console.WriteLine($"    Кто и где:      {ticket.AuthorName}, кабинет {ticket.Cabinet}");
+        Console.WriteLine($"    Компьютер:      {ticket.Computer}");
+        if (screenshot != null)
+            Console.WriteLine($"    Фото экрана:    {Path.GetFileName(screenshot)}");
+        Console.WriteLine();
     }
 
     // Фото уходит вторым запросом, как файл (multipart/form-data).
     // Если не получилось — заявка всё равно создана, просто без фото.
     private async Task SendScreenshot(int id, string path)
     {
-        var size = new FileInfo(path).Length / 1024;
-        Console.WriteLine($"[Отправка] POST {apiUrl}/tickets/{id}/screenshot  файл: {Path.GetFileName(path)} ({size} КБ)");
+        Debug($"POST {apiUrl}/tickets/{id}/screenshot  файл {Path.GetFileName(path)} ({new FileInfo(path).Length / 1024} КБ)");
         try
         {
             using var form = new MultipartFormDataContent();
@@ -65,9 +84,10 @@ public class TicketSender
             var response = await http.PostAsync($"{apiUrl}/tickets/{id}/screenshot", form);
             response.EnsureSuccessStatusCode();
         }
-        catch (Exception error) when (error is HttpRequestException or TaskCanceledException or IOException)
+        catch (Exception error)
         {
-            Console.WriteLine($"[Отправка] Фото не отправлено ({error.Message}). Заявка №{id} создана без него.");
+            Console.WriteLine("  Фото не удалось отправить, заявка создана без него.");
+            Debug(error.Message);
         }
     }
 
@@ -78,9 +98,15 @@ public class TicketSender
         var name = $"ticket-{DateTime.Now:yyyyMMdd-HHmmss-fff}";
         var file = Path.Combine(folder, name + ".json");
         File.WriteAllText(file, JsonSerializer.Serialize(ticket, Json));
-        if (screenshot is not null)
+        if (screenshot != null)
             File.Copy(screenshot, Path.Combine(folder, name + Path.GetExtension(screenshot)));
         return file;
+    }
+
+    // Технические подробности — только в режиме разработчика.
+    private void Debug(string text)
+    {
+        if (debug) Console.WriteLine("[debug] " + text.Replace("\n", "\n        "));
     }
 
     // Из ответа API нам нужен только номер созданной заявки.

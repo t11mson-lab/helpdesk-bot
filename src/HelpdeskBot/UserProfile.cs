@@ -30,30 +30,32 @@ public class UserProfile
     // Разобрать ответ вида «Бахыт, 34» и сохранить.
     public void Fill(string answer)
     {
-        var parts = answer.Split(',', 2);
-        if (parts.Length == 2)
+        answer = answer.Trim();
+
+        // Делим по запятой, а если её нет («Бахыт 34») — по последнему пробелу.
+        int split = answer.IndexOf(',');
+        if (split < 0) split = answer.LastIndexOf(' ');
+
+        if (split > 0)
         {
-            Name = parts[0].Trim();
-            Cabinet = parts[1].Trim();
+            Name = answer.Substring(0, split).Trim();
+            Cabinet = answer.Substring(split + 1).Trim();
         }
         else
         {
-            // Написали без запятой, например «Бахыт 34»: последнее слово — кабинет.
-            var words = answer.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            Name = words.Length > 1 ? string.Join(' ', words[..^1]) : answer.Trim();
-            Cabinet = words.Length > 1 ? words[^1] : "не указан";
+            Name = answer;
+            Cabinet = "не указан";
         }
         if (Name == "") Name = Login;
 
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            Directory.CreateDirectory(AppFolder.Path);
             File.WriteAllLines(FilePath, [Name, Cabinet]);
         }
-        catch (IOException)
+        catch (Exception)
         {
             // Не получилось сохранить: ничего страшного, просто спросим в следующий раз.
         }
-        catch (UnauthorizedAccessException) { }
     }
 }

@@ -11,11 +11,12 @@ public static class Screenshot
     // Если весь ответ — путь к картинке, вернуть этот путь, иначе null.
     public static string? FindPath(string answer)
     {
-        var path = answer.Trim().Trim('"', '\'');
-        if (path.StartsWith("file://")) path = Uri.UnescapeDataString(path[7..]);
-        path = path.Replace("\\ ", " "); // в Linux пробелы в пути экранируются: ошибка\ 1.png
+        var path = answer.Trim().Trim('"', '\'');  // убираем кавычки вокруг пути
+        path = path.Replace("\\ ", " ");           // в Linux пробелы в пути экранируются: ошибка\ 1.png
 
-        if (path == "" || !Extensions.Contains(Path.GetExtension(path).ToLower())) return null;
-        return File.Exists(path) ? Path.GetFullPath(path) : null;
+        var extension = Path.GetExtension(path).ToLower();
+        if (!Extensions.Contains(extension)) return null; // не картинка
+        if (!File.Exists(path)) return null;              // такого файла нет
+        return Path.GetFullPath(path);
     }
 }
