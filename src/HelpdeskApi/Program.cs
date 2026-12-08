@@ -175,6 +175,29 @@ app.MapPut("/tickets/{id:int}/answer", async (int id, AnswerChange change, Ticke
 .RequireAuthorization()
 .WithSummary("Ответить на заявку");
 
+// Справочник видов работ — для подсказок в админке.
+app.MapGet("/work-types", () => WorkTypes.All.Select(item => new { id = item.Key, name = item.Value }))
+.RequireAuthorization()
+.WithSummary("Справочник видов работ");
+
+// Поддержка исправляет вид работ, если бот выбрал не тот.
+app.MapPatch("/tickets/{id:int}/work-type", async (int id, WorkTypeChange change, TicketDb db) =>
+{
+    if (!WorkTypes.All.ContainsKey(change.WorkTypeId))
+        return Results.BadRequest("Такого вида работ нет в справочнике.");
+
+    var ticket = await db.Tickets.FindAsync(id);
+    if (ticket is null) return Results.NotFound();
+    if (ticket.Status == "Решена") return Results.Conflict("Заявка решена, изменить её нельзя.");
+
+    ticket.WorkTypeId = change.WorkTypeId;
+    ticket.WorkType = WorkTypes.All[change.WorkTypeId];
+    await db.SaveChangesAsync();
+    return Results.Ok(ticket);
+})
+.RequireAuthorization()
+.WithSummary("Сменить вид работ");
+
 // Прикрепить фото экрана к заявке (бот вызывает после создания заявки).
 string[] imageTypes = [".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"];
 app.MapPost("/tickets/{id:int}/screenshot", async (int id, IFormFile file, TicketDb db) =>

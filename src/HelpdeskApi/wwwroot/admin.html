@@ -4,6 +4,7 @@
 fetch("/tickets") — тот же API, что у бота; 401 → переход на login.html.
 textContent вместо innerHTML — текст пользователя не выполнится как HTML (защита от XSS).
 Решённая заявка — кнопки и поле ответа disabled (и сервер отвечает 409).
+Вид работ: поле с подсказками — filter + includes по справочнику /work-types, клик по подсказке → PATCH.
 setInterval — список обновляется сам раз в 15 секунд.
 -->
 <html lang="ru">
@@ -29,6 +30,12 @@ setInterval — список обновляется сам раз в 15 секу
   textarea { width: 100%; height: 90px; box-sizing: border-box; font: inherit; }
   button, select { padding: 6px 12px; font: inherit; cursor: pointer; }
   img { max-width: 100%; border: 1px solid #ddd; margin-top: 8px; }
+  .work { position: relative; display: flex; gap: 6px; margin: 8px 0; }
+  .work input { flex: 1; padding: 6px; font: inherit; }
+  .suggestions { position: absolute; top: 100%; left: 0; right: 0; background: white; border: 1px solid #ccc;
+                 list-style: none; margin: 0; padding: 0; max-height: 240px; overflow-y: auto; z-index: 1; }
+  .suggestions li { padding: 6px 8px; cursor: pointer; font-size: 14px; }
+  .suggestions li:hover { background: #eef4ff; }
   .muted { color: #888; }
 </style>
 </head>
@@ -61,6 +68,7 @@ setInterval — список обновляется сам раз в 15 секу
 <script>
 // Вся страница работает через то же API, что и бот: fetch("/tickets"...).
 let selectedId = null;
+let workTypes = []; // справочник видов работ: [{ id, name }], загружается один раз
 
 // Загрузить список заявок и нарисовать таблицу.
 async function loadList() {
@@ -129,6 +137,9 @@ async function showTicket(id) {
     card.append(note);
   }
 
+  // Вид работ: поле с подсказками — пишешь часть слова, ниже список подходящих.
+  card.append(workTypeEditor(t, closed));
+
   // Кнопки смены статуса.
   const buttons = document.createElement("p");
   for (const status of ["Новая", "В работе", "Решена"]) {
@@ -165,6 +176,39 @@ async function send(url, method, body) {
   showTicket(selectedId);
 }
 
+// Поле вида работ. Подсказки — все виды, в названии или номере которых есть введённый текст.
+function workTypeEditor(t, closed) {
+  const box = document.createElement("div");
+  box.className = "work";
+  const input = document.createElement("input");
+  input.placeholder = "Вид работ: начните вводить, например «картр»";
+  input.value = t.workTypeId ? t.workTypeId + " · " + t.workType : "";
+  input.disabled = closed;
+  const list = document.createElement("ul");
+  list.className = "suggestions";
+  list.hidden = true;
+
+  input.oninput = () => {
+    const text = input.value.toLowerCase();
+    list.innerHTML = "";
+    const found = workTypes.filter(w => (w.id + " " + w.name).toLowerCase().includes(text)).slice(0, 15);
+    for (const w of found) {
+      const item = document.createElement("li");
+      item.textContent = w.id + " · " + w.name;
+      item.onclick = () => {
+        list.hidden = true;
+        send("/tickets/" + t.id + "/work-type", "PATCH", { workTypeId: w.id });
+      };
+      list.append(item);
+    }
+    list.hidden = found.length === 0 || text === "";
+  };
+  input.onblur = () => setTimeout(() => list.hidden = true, 200); // успеть кликнуть по подсказке
+
+  box.append(input, list);
+  return box;
+}
+
 function statusLabel(status) {
   const span = document.createElement("span");
   const colors = { "Новая": "new", "В работе": "work", "Решена": "done" };
@@ -181,6 +225,7 @@ document.getElementById("filter").onchange = loadList;
 document.getElementById("refresh").onclick = loadList;
 setInterval(loadList, 15000); // новые заявки появятся сами раз в 15 секунд
 loadList();
+fetch("/work-types").then(r => r.ok ? r.json() : []).then(list => workTypes = list);
 </script>
 </body>
 </html>
