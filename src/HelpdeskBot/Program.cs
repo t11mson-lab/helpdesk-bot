@@ -1,6 +1,6 @@
 // ── ШПАРГАЛКА ─────────────────────────────────────────
 // Точка входа бота: создаёт объекты и запускает диалог. Логики здесь нет.
-// ?? — «если слева null, взять правое»: адрес API по умолчанию.
+// ?? — «если слева null, взять правое». Адрес API: переменная → файл api-url.txt → localhost.
 // args — параметры запуска (--debug). new — создание объекта.
 // Объекты передаются в Bot через конструктор → видно, от чего зависит бот, части можно заменить.
 // await — дождаться окончания асинхронной работы (бот ходит в сеть).
@@ -13,8 +13,11 @@ using HelpdeskBot;
 // Точка входа. Здесь только собираем объекты и запускаем бота.
 Console.OutputEncoding = Encoding.UTF8; // русские буквы в консоли Windows
 
-// Адрес API: из переменной окружения или по умолчанию (docker compose публикует порт 5180).
-var apiUrl = Environment.GetEnvironmentVariable("HELPDESK_API_URL") ?? "http://localhost:5180";
+// Адрес API по порядку: переменная окружения → файл api-url.txt рядом с ботом → localhost.
+// Файл удобен для раздачи exe сотрудникам: администратор один раз пишет туда адрес сервера.
+var urlFile = Path.Combine(AppContext.BaseDirectory, "api-url.txt");
+var apiUrl = Environment.GetEnvironmentVariable("HELPDESK_API_URL")
+    ?? (File.Exists(urlFile) ? File.ReadAllText(urlFile).Trim() : "http://localhost:5180");
 
 // Режим разработчика: «dotnet run --project src/HelpdeskBot -- --debug»
 // показывает адрес API и JSON, который уходит на сервер.

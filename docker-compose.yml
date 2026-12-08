@@ -13,6 +13,7 @@ services:
     environment:                  # вход в админку, значения берутся из файла .env
       ADMIN_LOGIN: ${ADMIN_LOGIN}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      WEBHOOK_URL: ${WEBHOOK_URL:-}   # необязательно: куда отправлять копию каждой новой заявки
     volumes:
       - helpdesk-data:/data   # база SQLite переживает перезапуск контейнера
     restart: unless-stopped

@@ -9,3 +9,4 @@ obj/
 .idea/
 *.pdf
 .env
+dist/

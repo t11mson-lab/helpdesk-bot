@@ -40,6 +40,27 @@
    Другой адрес API задаётся переменной `HELPDESK_API_URL`
    (Windows: `set HELPDESK_API_URL=http://server:5180`, Linux: `export HELPDESK_API_URL=...`).
 
+## Раздача бота сотрудникам
+
+```
+./scripts/publish.sh http://АДРЕС-СЕРВЕРА:5180
+```
+
+Собирает готовые программы (на компьютерах сотрудников .NET не нужен):
+
+| Файл | Для кого |
+|---|---|
+| `dist/HelpdeskBot-windows.zip` → `HelpdeskBot.exe` | Windows: запуск двойным щелчком |
+| `dist/HelpdeskBot-linux.tar.gz` → `helpdesk-bot.sh` | Linux: запуск `./helpdesk-bot.sh` |
+
+Рядом с программой лежит `api-url.txt` с адресом сервера — его можно поменять без пересборки.
+
+## Вебхук
+
+Если в `.env` задан `WEBHOOK_URL`, после создания каждой заявки API отправляет туда
+POST-запрос с JSON заявки (те же поля, что в `GET /tickets/{id}`). Если адрес недоступен,
+заявка всё равно сохраняется, в лог пишется предупреждение. Фото в вебхук не входит.
+
 ## Как бот ведёт диалог
 
 1. Пользователь пишет что угодно.
@@ -110,7 +131,7 @@ dotnet ef migrations add НазваниеИзменения --project src/Helpde
 docker compose up -d --build
 ```
 
-Почему диалог устроен именно так и какие были варианты — [docs/dialog-variants.md](docs/dialog-variants.md).
+Почему диалог устроен именно так, какие были варианты и как выбирается вид работ — [docs/dialog-variants.md](docs/dialog-variants.md).
 
 ## Устройство кода
 

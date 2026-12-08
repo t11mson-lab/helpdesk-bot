@@ -6,10 +6,13 @@
 // MapGet/MapPost/… — адрес + лямбда-обработчик. Results.Ok/NotFound/BadRequest/Conflict — коды 200/404/400/409.
 // RequireAuthorization() — метод только после входа (cookie), иначе 401.
 // «Решена» → 409: решённую заявку менять нельзя.
+// WEBHOOK_URL — копия новой заявки уходит POST-запросом с JSON (интеграция с другой системой).
 // Вопрос: «Где Swagger?» — AddSwaggerGen + UseSwagger/UseSwaggerUI, страница /swagger.
 // ────────────────────────────────────────────────────
 
 using System.Security.Claims;
+using System.Text;
+using System.Text.Json;
 using HelpdeskApi;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -28,6 +31,10 @@ Directory.CreateDirectory(screenshotFolder);
 
 // Учётка поддержки из .env. Логин или пароль не по правилам — API не запустится и скажет почему.
 var admin = new AdminAccount(builder.Configuration["ADMIN_LOGIN"] ?? "", builder.Configuration["ADMIN_PASSWORD"] ?? "");
+
+// Вебхук (необязательно): если задан WEBHOOK_URL, каждая новая заявка уходит туда POST-запросом с JSON.
+var webhookUrl = builder.Configuration["WEBHOOK_URL"] ?? "";
+var webhook = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
 
 // Вход по cookie: после входа браузер хранит cookie, и методы поддержки становятся доступны.
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -110,6 +117,21 @@ app.MapPost("/tickets", async (NewTicket input, TicketDb db) =>
     };
     db.Tickets.Add(ticket);
     await db.SaveChangesAsync();
+
+    // Копия заявки на вебхук. Не дошла — не страшно: заявка уже сохранена в базе.
+    if (webhookUrl != "")
+    {
+        try
+        {
+            // Готовая строка JSON (как в ответах API), чтобы запрос шёл с обычным Content-Length.
+            var json = JsonSerializer.Serialize(ticket, JsonSerializerOptions.Web);
+            await webhook.PostAsync(webhookUrl, new StringContent(json, Encoding.UTF8, "application/json"));
+        }
+        catch (Exception error)
+        {
+            app.Logger.LogWarning("Вебхук не доставлен: {Error}", error.Message);
+        }
+    }
     return Results.Created($"/tickets/{ticket.Id}", ticket);
 })
 .WithSummary("Создать заявку");
