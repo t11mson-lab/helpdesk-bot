@@ -4,6 +4,8 @@
 // Методы Ask… возвращают bool: false = пользователь написал «выход».
 // while (true) + return — повторяем вопрос, пока не будет правильного ответа (несуществующий пункт).
 // out — метод возвращает несколько значений (ReadNumber: успех, число, остаток текста), как int.TryParse.
+// out _ — значение не нужно, важно только «есть ли цифра в начале».
+// ChooseFromMenu — один разбор «цифра + текст» и для первого сообщения, и для ответа на меню.
 // private — внутренние шаги диалога, снаружи вызывается только Run().
 // ?: — короткий if: условие ? если да : если нет.
 // Вопрос: «Как бот понимает цифру?» — ReadNumber делит строку по первому пробелу и пробует int.TryParse.
@@ -100,13 +102,7 @@ public class Bot
     private bool AskCategory(string first)
     {
         // Сразу написал цифру из меню, например «2 не печатает».
-        var chosen = FromMenu(first, out var text);
-        if (chosen != null)
-        {
-            category = chosen;
-            AddDetails(text);
-            return true;
-        }
+        if (ChooseFromMenu(first)) return true;
 
         // Написал словами, например «не печатает принтер» — угадываем и просим подтвердить.
         var guess = Catalog.Guess(first);
@@ -127,23 +123,18 @@ public class Bot
         {
             var reply = Ask(Catalog.Menu() + "\nМожно сразу с описанием, например: 2 не печатает");
             if (reply == null) return false;
+            if (ChooseFromMenu(reply)) return true;
 
-            if (!ReadNumber(reply, out int number, out text))
+            if (ReadNumber(reply, out _, out _))
             {
-                // Цифру не написал. Не мучаем повторным вопросом: пробуем угадать, иначе «Другое».
-                category = Catalog.Guess(reply) ?? Catalog.Other;
-                AddDetails(reply);
-                return true;
+                Say("Такого пункта нет. Выберите цифру из списка.");
+                continue;
             }
 
-            chosen = Catalog.FindByNumber(number);
-            if (chosen != null)
-            {
-                category = chosen;
-                AddDetails(text);
-                return true;
-            }
-            Say("Такого пункта нет. Выберите цифру из списка.");
+            // Цифру не написал. Не мучаем повторным вопросом: пробуем угадать, иначе «Другое».
+            category = Catalog.Guess(reply) ?? Catalog.Other;
+            AddDetails(reply);
+            return true;
         }
     }
 
@@ -259,12 +250,16 @@ public class Bot
         return text;
     }
 
-    // Если ответ начинается с цифры из меню — вернуть категорию, остаток текста — в text.
-    private static Category? FromMenu(string answer, out string text)
+    // Ответ начинается с цифры из меню («2 не печатает») — выбрать категорию, остаток текста — в описание.
+    private bool ChooseFromMenu(string answer)
     {
-        if (ReadNumber(answer, out int number, out text))
-            return Catalog.FindByNumber(number);
-        return null;
+        if (!ReadNumber(answer, out int number, out string text)) return false;
+        var chosen = Catalog.FindByNumber(number);
+        if (chosen == null) return false;
+
+        category = chosen;
+        AddDetails(text);
+        return true;
     }
 
     // «2 не печатает» → number = 2, text = «не печатает». Нет цифры в начале → false.

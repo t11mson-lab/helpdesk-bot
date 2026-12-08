@@ -2,6 +2,7 @@
 <!--
 ШПАРГАЛКА: вход для поддержки. Формат проверяется в браузере (те же правила, что на сервере),
 затем POST /login; при успехе сервер ставит cookie, и методы поддержки становятся доступны.
+Кнопка «показать» меняет type поля: password (точки) ↔ text (видно). type="button" — чтобы не отправляла форму.
 -->
 <html lang="ru">
 <head>
@@ -12,18 +13,31 @@
   form { background: white; padding: 24px; border-radius: 8px; width: 300px; display: flex; flex-direction: column; gap: 10px; }
   input, button { padding: 8px; font: inherit; }
   #error { color: #c0392b; min-height: 20px; margin: 0; }
+  .password { display: flex; gap: 6px; }
+  .password input { flex: 1; min-width: 0; }
 </style>
 </head>
 <body>
 <form id="form">
   <h2>Вход для техподдержки</h2>
   <input id="login" placeholder="name.lastname" autocomplete="username">
-  <input id="password" type="password" placeholder="Пароль" autocomplete="current-password">
+  <div class="password">
+    <input id="password" type="password" placeholder="Пароль" autocomplete="current-password">
+    <button type="button" id="show" title="Показать пароль">Показать</button>
+  </div>
   <button>Войти</button>
   <p id="error"></p>
 </form>
 
 <script>
+// Показать / скрыть пароль.
+document.getElementById("show").onclick = () => {
+  const password = document.getElementById("password");
+  const hidden = password.type === "password";
+  password.type = hidden ? "text" : "password";
+  document.getElementById("show").textContent = hidden ? "Скрыть" : "Показать";
+};
+
 document.getElementById("form").onsubmit = async (event) => {
   event.preventDefault();
   const login = document.getElementById("login").value.trim();
