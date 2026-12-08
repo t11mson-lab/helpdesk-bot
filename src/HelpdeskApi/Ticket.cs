@@ -19,6 +19,7 @@ public class Ticket
     public string WorkType { get; set; } = "";        // его название: «МФУ - Настройка работы»
     public string Description { get; set; } = "";     // текст пользователя своими словами
     public string AuthorName { get; set; } = "";      // как представился сотрудник
+    public string Site { get; set; } = "";            // объект (участок) из справочника: «Бахыт»
     public string Location { get; set; } = "";        // где находится: «каб. 34», «склад»
     public string Login { get; set; } = "";           // учётная запись Windows/Linux
     public string Computer { get; set; } = "";        // имя компьютера

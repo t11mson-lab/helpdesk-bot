@@ -113,6 +113,7 @@ app.MapPost("/tickets", async (NewTicket input, TicketDb db) =>
         WorkType = input.WorkType,
         Description = input.Description,
         AuthorName = input.AuthorName,
+        Site = input.Site,
         Location = input.Location,
         Login = input.Login,
         Computer = input.Computer

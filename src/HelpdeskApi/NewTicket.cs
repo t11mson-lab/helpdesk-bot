@@ -16,6 +16,7 @@ public record NewTicket(
     string WorkType,
     string Description,
     string AuthorName,
+    string Site,
     string Location,
     string Login,
     string Computer);

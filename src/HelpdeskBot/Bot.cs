@@ -80,7 +80,7 @@ public class Bot
         if (!AskCategory(first)) return null;
         if (!AskProblem()) return null;
         if (!AskDescription()) return null;
-        if (!AskNameAndLocation()) return null;
+        if (!AskProfile()) return null;
 
         return new TicketData(
             Subject: MakeSubject(),
@@ -90,6 +90,7 @@ public class Bot
             WorkType: problem.WorkType,
             Description: description,
             AuthorName: profile.Name,
+            Site: profile.Site,
             Location: profile.Location,
             Login: profile.Login,
             Computer: profile.Computer);
@@ -192,15 +193,49 @@ public class Bot
     }
 
     // Имя и место — только при самом первом обращении с этого компьютера.
-    private bool AskNameAndLocation()
+    private bool AskProfile()
     {
         if (profile.IsFilled) return true;
 
-        var answer = Ask("Последний вопрос, больше не спрошу: как вас зовут и где вы находитесь (кабинет или участок)?\nНапример: Бахыт, каб. 34");
-        if (answer == null) return false;
+        var name = Ask("Ещё пара вопросов, они только в первый раз. Как вас зовут?");
+        if (name == null) return false;
 
-        profile.Fill(answer);
+        var site = AskSite();
+        if (site == null) return false;
+
+        var place = Ask("Кабинет или место на объекте (например: каб. 34, склад). Не нужно — нажмите Enter:");
+        if (place == null) return false;
+
+        profile.Fill(name, site, place);
         return true;
+    }
+
+    // Объект: пишут часть названия. Одно совпадение — берём его, несколько — уточняем цифрой,
+    // ничего не нашли — показываем весь список. Возвращает null, если пользователь вышел.
+    private string? AskSite()
+    {
+        var answer = Ask("На каком объекте вы работаете? Напишите название или его часть, например: Самарское");
+        var shown = new List<string>(); // список, который показали последним (для ответа цифрой)
+
+        while (answer != null)
+        {
+            if (int.TryParse(answer, out int number) && number >= 1 && number <= shown.Count)
+                return shown[number - 1];
+
+            var found = Sites.Find(answer);
+            if (found.Count == 1)
+            {
+                Say("Объект: " + found[0]);
+                return found[0];
+            }
+
+            shown = found.Count > 1 ? found : Sites.All.ToList();
+            var text = found.Count > 1 ? "Уточните, какой объект:" : "Не нашёл такой объект. Выберите цифру из списка:";
+            for (int i = 0; i < shown.Count; i++)
+                text += $"\n  {i + 1} - {shown[i]}";
+            answer = Ask(text);
+        }
+        return null;
     }
 
     // Тема для специалиста: «Принтер: не печатает / не сканирует, каб. 34, Бахыт».
@@ -213,7 +248,7 @@ public class Bot
         if (what == "") what = "без описания";
         if (what.Length > 50) what = what.Substring(0, 50) + "…";
         what = char.ToLower(what[0]) + what.Substring(1);
-        return $"{category.ShortTitle}: {what}, {profile.Location}, {profile.Name}";
+        return $"{category.ShortTitle}: {what}, {profile.Where}, {profile.Name}";
     }
 
     private string OptionsText()
