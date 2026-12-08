@@ -11,7 +11,8 @@ public class Bot
     // Ответы по текущей заявке. Каждый вопрос заполняет своё поле.
     private Category category = Catalog.Other;
     private string problem = "Другое";
-    private string description = "";
+    private string description = "";  // всё, что человек написал о проблеме
+    private string details = "";      // то, что он написал уже после выбора категории
     private string? screenshot; // путь к фото экрана, если прислали
 
     public Bot(UserProfile profile, TicketSender sender)
@@ -53,6 +54,7 @@ public class Bot
         category = Catalog.Other;
         problem = "Другое";
         description = "";
+        details = "";
 
         if (!AskCategory(first)) return null;
         if (!AskProblem()) return null;
@@ -78,7 +80,7 @@ public class Bot
         if (chosen != null)
         {
             category = chosen;
-            description = text;
+            AddDetails(text);
             return true;
         }
 
@@ -86,7 +88,7 @@ public class Bot
         var guess = Catalog.Guess(first);
         if (guess != null)
         {
-            description = first; // текст пригодится в любом случае
+            description = first; // текст пригодится, но это ещё не подробности: категорию угадали по нему
             var answer = Ask($"Похоже, это «{guess.Title}». Верно?\n  1 - да\n  2 - нет");
             if (answer == null) return false;
             if (answer.StartsWith("1") || answer.ToLower().StartsWith("да"))
@@ -104,13 +106,13 @@ public class Bot
         if (chosen != null)
         {
             category = chosen;
-            description = AddText(description, text);
+            AddDetails(text);
         }
         else
         {
             // Цифру не написал. Не мучаем повторным вопросом: пробуем угадать, иначе «Другое».
             category = Catalog.Guess(reply) ?? Catalog.Other;
-            description = AddText(description, reply);
+            AddDetails(reply);
         }
         return true;
     }
@@ -126,19 +128,22 @@ public class Bot
         if (ReadNumber(answer, out int number, out string text) && number >= 1 && number <= category.Options.Length)
         {
             problem = category.Options[number - 1];
-            description = AddText(description, text);
+            AddDetails(text);
         }
         else
         {
-            description = AddText(description, answer); // ответил словами — сохраним как описание
+            AddDetails(answer); // ответил словами — сохраним как описание
         }
         return true;
     }
 
-    // Вопрос 3: пара слов своими словами, если описания ещё нет.
+    // Вопрос 3: пара слов своими словами.
+    // Если выбрано «Другое», без подробностей специалисту непонятно, что случилось, — спрашиваем обязательно.
+    // Если проблема понятна из меню, спрашиваем, только когда человек вообще ничего не написал.
     private bool AskDescription()
     {
-        if (description != "") return true;
+        if (problem == "Другое" && details != "") return true;
+        if (problem != "Другое" && description != "") return true;
 
         var question = problem == "Другое"
             ? "Опишите проблему в двух словах:"
@@ -146,7 +151,7 @@ public class Bot
         var answer = Ask(question);
         if (answer == null) return false;
 
-        description = answer;
+        AddDetails(answer);
         return true;
     }
 
@@ -165,7 +170,10 @@ public class Bot
     // Тема для специалиста: «Принтер: не печатает / не сканирует, каб. 34, Бахыт».
     private string MakeSubject()
     {
-        var what = problem != "Другое" ? problem : description;
+        // Что писать в теме: вариант из меню, а если «Другое» — слова самого человека.
+        var what = problem;
+        if (problem == "Другое") what = details;
+        if (what == "") what = description;
         if (what == "") what = "без описания";
         if (what.Length > 50) what = what.Substring(0, 50) + "…";
         what = char.ToLower(what[0]) + what.Substring(1);
@@ -194,6 +202,13 @@ public class Bot
         var parts = answer.Trim().Split(' ', 2); // делим по первому пробелу
         text = parts.Length > 1 ? parts[1].Trim() : "";
         return int.TryParse(parts[0].TrimEnd('.', ')'), out number);
+    }
+
+    // Добавить подробности, которые человек написал о проблеме.
+    private void AddDetails(string text)
+    {
+        details = AddText(details, text);
+        description = AddText(description, text);
     }
 
     // Склеить два куска описания через точку, пропуская пустые.
