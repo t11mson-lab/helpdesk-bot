@@ -1,0 +1,13 @@
+# Запуск API: docker compose up -d --build
+# Swagger: http://localhost:5180/swagger
+services:
+  api:
+    build: ./src/HelpdeskApi
+    ports:
+      - "5180:8080"
+    volumes:
+      - helpdesk-data:/data   # база SQLite переживает перезапуск контейнера
+    restart: unless-stopped
+
+volumes:
+  helpdesk-data:

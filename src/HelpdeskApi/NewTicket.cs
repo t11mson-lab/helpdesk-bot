@@ -1,0 +1,16 @@
+namespace HelpdeskApi;
+
+// То, что присылает бот при создании заявки.
+// Номер, дату и статус клиент не задаёт: их назначает сервер.
+public record NewTicket(
+    string Subject,
+    string Category,
+    string Problem,
+    string Description,
+    string AuthorName,
+    string Cabinet,
+    string Login,
+    string Computer);
+
+// Тело запроса на смену статуса.
+public record StatusChange(string Status);

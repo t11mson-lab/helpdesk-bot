@@ -1,0 +1,18 @@
+namespace HelpdeskApi;
+
+// Заявка в техподдержку. Так она хранится в базе данных
+// (одно свойство = один столбец таблицы Tickets).
+public class Ticket
+{
+    public int Id { get; set; }                       // номер заявки, база выдаёт сама
+    public DateTimeOffset CreatedAt { get; set; }     // когда создана (время UTC)
+    public string Subject { get; set; } = "";         // тема: «Принтер: не печатает, каб. 34, Бахыт»
+    public string Category { get; set; } = "";        // вид работ: «Принтер / сканер»
+    public string Problem { get; set; } = "";         // уточнение: «Не печатает / не сканирует»
+    public string Description { get; set; } = "";     // текст пользователя своими словами
+    public string AuthorName { get; set; } = "";      // как представился сотрудник
+    public string Cabinet { get; set; } = "";         // участок / кабинет
+    public string Login { get; set; } = "";           // учётная запись Windows/Linux
+    public string Computer { get; set; } = "";        // имя компьютера
+    public string Status { get; set; } = "Новая";     // Новая / В работе / Решена
+}
