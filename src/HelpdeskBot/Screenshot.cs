@@ -6,7 +6,6 @@ namespace HelpdeskBot;
 public static class Screenshot
 {
     private static readonly string[] Extensions = [".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"];
-    public const long MaxBytes = 10 * 1024 * 1024; // 10 МБ
 
     // Если весь ответ — путь к картинке, вернуть этот путь, иначе null.
     public static string? FindPath(string answer)

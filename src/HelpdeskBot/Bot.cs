@@ -7,7 +7,7 @@ public class Bot
 {
     private readonly UserProfile profile;
     private readonly TicketSender sender;
-    private readonly TicketUpdates updates;
+    private readonly MyTickets myTickets;
 
     // Ответы по текущей заявке. Каждый вопрос заполняет своё поле.
     private Category category = Catalog.Other;
@@ -16,11 +16,11 @@ public class Bot
     private string details = "";      // то, что он написал уже после выбора категории
     private string? screenshot; // путь к фото экрана, если прислали
 
-    public Bot(UserProfile profile, TicketSender sender, TicketUpdates updates)
+    public Bot(UserProfile profile, TicketSender sender, MyTickets myTickets)
     {
         this.profile = profile;
         this.sender = sender;
-        this.updates = updates;
+        this.myTickets = myTickets;
     }
 
     // Главный цикл: читаем сообщение, собираем заявку, отправляем, ждём следующую.
@@ -32,14 +32,12 @@ public class Bot
 
         while (true)
         {
-            await updates.ShowNew(); // ответы поддержки по прошлым заявкам
-
             var first = Ask();
             if (first == null) break;   // пользователь вышел
             if (first == "") continue;  // пустая строка — ждём дальше
             if (first.ToLower() == "мои заявки")
             {
-                await updates.ShowAll();
+                await myTickets.Show();
                 continue;
             }
 
@@ -51,7 +49,7 @@ public class Bot
             if (id == null)
                 Say("Сейчас нет связи с сервером. Заявка сохранена на компьютере, сообщите о ней специалисту.");
             else
-                Say($"Заявка №{id} принята. Специалист свяжется с вами.");
+                Say($"Заявка №{id} принята. Специалист свяжется с вами. Ответ можно посмотреть командой «мои заявки».");
             Say("Если есть ещё вопрос — просто напишите.");
         }
         Say("До свидания!");
@@ -246,15 +244,8 @@ public class Bot
             var path = Screenshot.FindPath(answer);
             if (path == null) return answer; // обычный ответ
 
-            if (new FileInfo(path).Length > Screenshot.MaxBytes)
-            {
-                Say("Файл больше 10 МБ, такой не отправить. Можно продолжать без него.");
-            }
-            else
-            {
-                screenshot = path;
-                Say($"Фото прикреплено: {Path.GetFileName(path)}");
-            }
+            screenshot = path;
+            Say($"Фото прикреплено: {Path.GetFileName(path)}");
 
             if (question == null) Say("Теперь напишите, что случилось.");
             else Say("Продолжим: " + question.Split('\n')[0]);

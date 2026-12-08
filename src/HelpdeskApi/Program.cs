@@ -32,8 +32,7 @@ app.UseStaticFiles(); // отдаёт файлы из папки wwwroot — т�
 
 string[] statuses = ["Новая", "В работе", "Решена"];
 
-// Главная страница и /admin ведут на страницу техподдержки.
-app.MapGet("/", () => Results.Redirect("/admin.html")).ExcludeFromDescription();
+// Короткий адрес страницы техподдержки.
 app.MapGet("/admin", () => Results.Redirect("/admin.html")).ExcludeFromDescription();
 
 // Создать заявку (это вызывает бот).
