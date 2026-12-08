@@ -1,4 +1,11 @@
 <!DOCTYPE html>
+<!--
+ШПАРГАЛКА: страница поддержки. Обычный HTML + JavaScript, без фреймворков.
+fetch("/tickets") — тот же API, что у бота; 401 → переход на login.html.
+textContent вместо innerHTML — текст пользователя не выполнится как HTML (защита от XSS).
+Решённая заявка — кнопки и поле ответа disabled (и сервер отвечает 409).
+setInterval — список обновляется сам раз в 15 секунд.
+-->
 <html lang="ru">
 <head>
 <meta charset="utf-8">

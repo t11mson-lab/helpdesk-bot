@@ -1,3 +1,14 @@
+// ── ШПАРГАЛКА ─────────────────────────────────────────
+// Весь API: настройка (builder) и методы (app.Map…). Это и есть Minimal API — без контроллеров.
+// AddDbContext — регистрируем базу; потом она сама передаётся в методы (внедрение зависимостей, DI).
+// Migrate() — при запуске база доводится до последней версии из папки Migrations, данные сохраняются.
+// Порядок middleware: Swagger → статические файлы → Authentication → Authorization.
+// MapGet/MapPost/… — адрес + лямбда-обработчик. Results.Ok/NotFound/BadRequest/Conflict — коды 200/404/400/409.
+// RequireAuthorization() — метод только после входа (cookie), иначе 401.
+// «Решена» → 409: решённую заявку менять нельзя.
+// Вопрос: «Где Swagger?» — AddSwaggerGen + UseSwagger/UseSwaggerUI, страница /swagger.
+// ────────────────────────────────────────────────────
+
 using System.Security.Claims;
 using HelpdeskApi;
 using Microsoft.AspNetCore.Authentication;

@@ -1,3 +1,7 @@
+# ШПАРГАЛКА: compose запускает контейнер API. ports 5180:8080 — снаружи 5180, внутри 8080.
+# volume helpdesk-data — база и фото живут отдельно от контейнера, переживают пересборку.
+# environment из .env — учётка поддержки, в git не попадает.
+
 # Запуск API: скопируйте .env.example в .env, задайте логин и пароль, затем
 #   docker compose up -d --build
 # Swagger: http://localhost:5180/swagger
