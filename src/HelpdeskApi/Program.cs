@@ -18,10 +18,12 @@ builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
 
-// Создаём файл базы и таблицу при первом запуске.
+// Приводим базу к последней версии структуры (папка Migrations).
+// Первый запуск — создаётся таблица; после изменения модели — добавляются новые столбцы,
+// а старые заявки остаются на месте.
 using (var scope = app.Services.CreateScope())
 {
-    scope.ServiceProvider.GetRequiredService<TicketDb>().Database.EnsureCreated();
+    scope.ServiceProvider.GetRequiredService<TicketDb>().Database.Migrate();
 }
 
 app.UseSwagger();

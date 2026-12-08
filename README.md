@@ -83,8 +83,20 @@ dotnet run --project src/HelpdeskBot -- --debug
 | GET | `/tickets/{id}/screenshot` | Скачать фото экрана |
 
 База и фото хранятся в Docker volume `helpdesk-data` (`/data/helpdesk.db`, `/data/screenshots`).
-Таблица создаётся при первом запуске; при изменении структуры заявки базу нужно пересоздать:
-`docker compose down -v`.
+`docker compose down` и перезапуск их не трогают. `docker compose down -v` удаляет всё безвозвратно.
+
+### Изменение структуры заявки (миграции)
+
+Структура базы хранится версиями в папке `src/HelpdeskApi/Migrations`. При запуске API
+сам доводит базу до последней версии (`Database.Migrate()`), старые заявки остаются.
+
+Добавили поле в `Ticket.cs` — создайте новую миграцию и перезапустите API:
+
+```
+dotnet tool restore
+dotnet ef migrations add НазваниеИзменения --project src/HelpdeskApi
+docker compose up -d --build
+```
 
 ## Устройство кода
 
@@ -111,6 +123,7 @@ API:
 | `Ticket.cs` | Заявка в базе данных |
 | `NewTicket.cs` | Что присылает бот; тело запроса смены статуса |
 | `TicketDb.cs` | Подключение к базе через Entity Framework Core |
+| `Migrations/` | Версии структуры базы, создаются командой `dotnet ef` (руками не пишутся) |
 | `wwwroot/admin.html` | Страница техподдержки: список, карточка, статус, ответ (HTML + JS, без фреймворков) |
 
 ## Страница техподдержки `/admin`
