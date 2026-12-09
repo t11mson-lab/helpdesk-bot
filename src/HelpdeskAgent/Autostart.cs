@@ -2,8 +2,7 @@
 // Автозапуск агента при входе в систему — без прав администратора, только для своей учётки.
 // Windows: реестр HKCU\...\CurrentVersion\Run — программы оттуда Windows запускает при входе.
 // Linux: служба systemd пользователя (~/.config/systemd/user), systemctl --user enable.
-//   Restart=on-failure — упал с ошибкой → systemd поднимет снова (обычный выход, «уже работает» — нет).
-//   KillMode=process — после обновления агент запускает новую копию и выходит; systemd её не трогает.
+//   Restart=on-failure — агент упал с ошибкой → systemd поднимет снова (выход «уже работает» — нет).
 // Записываем при каждом запуске агента: папку с ботом могли перенести — путь обновится.
 // ────────────────────────────────────────────────────
 
@@ -41,13 +40,12 @@ public static class Autostart
         var file = Path.Combine(folder, "helpdesk-agent.service");
         var text = $"""
             [Unit]
-            Description=Helpdesk bot agent: sends saved tickets, updates the bot
+            Description=Helpdesk bot agent: sends tickets saved without connection
 
             [Service]
             ExecStart="{Environment.ProcessPath}"
             Restart=on-failure
             RestartSec=30
-            KillMode=process
 
             [Install]
             WantedBy=default.target
