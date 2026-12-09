@@ -7,6 +7,7 @@ textContent вместо innerHTML — текст пользователя не 
 Вид работ: <input list> + <datalist> — подсказки по части слова показывает сам браузер;
 выбрали строку из справочника /work-types → PATCH.
 setInterval — список обновляется сам раз в 15 секунд.
+/bot/version — актуальная версия бота; заявка с другой версией помечается «старый бот» (сотруднику не пришло обновление).
 -->
 <html lang="ru">
 <head>
@@ -33,6 +34,7 @@ setInterval — список обновляется сам раз в 15 секу
   img { max-width: 100%; border: 1px solid #ddd; margin-top: 8px; }
   #card input { width: 100%; box-sizing: border-box; padding: 6px; margin: 8px 0; font: inherit; }
   .muted { color: #888; }
+  .old { background: #ffd6d6; padding: 2px 8px; border-radius: 10px; font-size: 12px; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -54,7 +56,7 @@ setInterval — список обновляется сам раз в 15 секу
 <main>
   <section id="list">
     <table>
-      <thead><tr><th>№</th><th>Когда</th><th>Тема</th><th>Статус</th><th>Фото</th><th>Ответ</th></tr></thead>
+      <thead><tr><th>№</th><th>Когда</th><th>Тема</th><th>Статус</th><th>Фото</th><th>Ответ</th><th>Бот</th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
   </section>
@@ -66,6 +68,7 @@ setInterval — список обновляется сам раз в 15 секу
 // Вся страница работает через то же API, что и бот: fetch("/tickets"...).
 let selectedId = null;
 let workTypes = []; // справочник видов работ: [{ id, name }], загружается один раз
+let botVersion = ""; // актуальная версия бота на сервере, "" — обновления не настроены
 
 // Загрузить список заявок и нарисовать таблицу.
 async function loadList() {
@@ -73,6 +76,7 @@ async function loadList() {
   const response = await fetch("/tickets" + (status ? "?status=" + encodeURIComponent(status) : ""));
   if (response.status === 401) { location.href = "/login.html"; return; } // не вошли — на страницу входа
   const tickets = await response.json();
+  botVersion = await (await fetch("/bot/version")).text();
 
   const rows = document.getElementById("rows");
   rows.innerHTML = "";
@@ -85,10 +89,11 @@ async function loadList() {
     row.insertCell().append(statusLabel(t.status));
     row.insertCell().textContent = t.screenshot ? "есть" : "";
     row.insertCell().textContent = t.answer ? "✓" : "";
+    row.insertCell().append(isOldBot(t) ? oldBotLabel() : "");
     row.onclick = () => showTicket(t.id);
   }
   if (tickets.length === 0)
-    rows.innerHTML = '<tr><td colspan="6" class="muted">Заявок нет</td></tr>';
+    rows.innerHTML = '<tr><td colspan="7" class="muted">Заявок нет</td></tr>';
 }
 
 // Показать одну заявку справа: все поля, фото, кнопки статуса и поле ответа.
@@ -118,7 +123,9 @@ async function showTicket(id) {
   add("Место", t.location);
   add("Компьютер", t.computer + " (вход: " + t.login + ")");
   add("Создана", new Date(t.createdAt).toLocaleString("ru-RU"));
+  add("Версия бота", t.botVersion || "старая, без номера версии");
   card.append(fields);
+  if (isOldBot(t)) card.append(oldBotLabel(), " актуальная версия: " + botVersion);
 
   if (t.screenshot) {
     const img = document.createElement("img");
@@ -182,6 +189,18 @@ async function send(url, method, body) {
   });
   if (!response.ok) alert("Ошибка: " + await response.text());
   showTicket(selectedId);
+}
+
+// Заявка пришла от бота не последней версии (обновление до компьютера не дошло).
+function isOldBot(t) {
+  return botVersion !== "" && t.botVersion !== botVersion;
+}
+
+function oldBotLabel() {
+  const span = document.createElement("span");
+  span.className = "old";
+  span.textContent = "старый бот";
+  return span;
 }
 
 function statusLabel(status) {

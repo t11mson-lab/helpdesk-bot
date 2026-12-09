@@ -26,4 +26,5 @@ public class Ticket
     public string Status { get; set; } = "Новая";     // Новая / В работе / Решена
     public string Screenshot { get; set; } = "";      // имя файла фото, "" — фото нет
     public string Answer { get; set; } = "";          // ответ специалиста, "" — ещё не ответили
+    public string BotVersion { get; set; } = "";      // версия бота: «2026.12.9.1530», "" — бот до появления версий
 }

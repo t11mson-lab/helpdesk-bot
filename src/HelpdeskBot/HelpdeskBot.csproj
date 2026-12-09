@@ -5,7 +5,14 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- 0.0.0 — сборка разработчика. Настоящую версию (дата сборки) задаёт scripts/publish.sh. -->
+    <Version>0.0.0</Version>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Общий код бота и фонового агента. -->
+    <Compile Include="..\Shared\*.cs" Link="Shared\%(Filename)%(Extension)" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />

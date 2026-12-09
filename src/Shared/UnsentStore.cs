@@ -1,6 +1,8 @@
 // ── ШПАРГАЛКА ─────────────────────────────────────────
-// Заявки, которые не ушли из-за связи, хранятся в локальной базе SQLite бота (unsent.db в AppFolder)
-// и досылаются сами при следующем запуске или перед следующей заявкой.
+// Заявки, которые не ушли, хранятся в локальной базе SQLite бота (unsent.db в AppFolder).
+// Досылает их SendAll: фоновый агент — раз в минуту (даже когда бот закрыт), бот — при запуске и перед заявкой.
+// Замок send.lock (AppFolder.TryLock): досылает кто-то один, иначе одна заявка ушла бы дважды.
+// Нет связи → стоп, остальные тоже не уйдут. Сервер отказал одной → она ждёт, следующие идут дальше.
 // SqliteConnection — соединение с файлом базы; CREATE TABLE IF NOT EXISTS — таблица создаётся один раз.
 // Параметры $ticket, $photo — значения передаются отдельно от SQL (защита от SQL-инъекций).
 // Фото копируется в папку бота: оригинал пользователь мог удалить, пока не было связи.
@@ -57,8 +59,26 @@ public class UnsentStore
         return result;
     }
 
+    // Дослать все сохранённые заявки. Возвращает, что ушло: «№12 «Принтер: …»».
+    public async Task<List<string>> SendAll(TicketApi api)
+    {
+        var sent = new List<string>();
+        using var busy = AppFolder.TryLock("send.lock");
+        if (busy == null) return sent; // сейчас досылает другая программа (бот или агент)
+
+        foreach (var item in All())
+        {
+            var result = await api.Create(item.Ticket, item.Photo);
+            if (result.Status == SendStatus.NoConnection) break;   // связи нет — остальные тоже не уйдут
+            if (result.Status == SendStatus.Rejected) continue;    // сервер не принял — оставим, следующие не ждут
+            Remove(item);
+            sent.Add($"№{result.Id} «{item.Ticket.Subject}»");
+        }
+        return sent;
+    }
+
     // Заявка дошла: убрать её из базы и удалить копию фото.
-    public void Remove(UnsentTicket item)
+    private void Remove(UnsentTicket item)
     {
         Execute("DELETE FROM Unsent WHERE Id = $id", ("$id", item.Id));
         if (item.Photo != null && File.Exists(item.Photo)) File.Delete(item.Photo);

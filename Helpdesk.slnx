@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/HelpdeskAgent/HelpdeskAgent.csproj" />
     <Project Path="src/HelpdeskApi/HelpdeskApi.csproj" />
     <Project Path="src/HelpdeskBot/HelpdeskBot.csproj" />
   </Folder>

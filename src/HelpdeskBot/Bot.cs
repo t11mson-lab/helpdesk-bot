@@ -60,12 +60,14 @@ public class Bot
             var ticket = BuildTicket(first);
             if (ticket == null) break;
 
-            var id = await sender.Send(ticket, screenshot);
+            var result = await sender.Send(ticket, screenshot);
             screenshot = null; // фото ушло с этой заявкой, следующая начнётся без него
-            if (id == null)
-                Say("Сейчас нет связи с сервером. Заявка сохранена и отправится сама, когда связь появится.");
+            if (result.Status == SendStatus.Sent)
+                Say($"Заявка №{result.Id} принята. Специалист свяжется с вами. Ответ можно посмотреть командой «мои заявки».");
+            else if (result.Status == SendStatus.NoConnection)
+                Say("Сейчас нет связи с сервером. Заявка сохранена и отправится сама, как только связь появится, даже если закрыть бота.");
             else
-                Say($"Заявка №{id} принята. Специалист свяжется с вами. Ответ можно посмотреть командой «мои заявки».");
+                Say("Сервер не принял заявку. Она сохранена, отправка повторится сама. Если срочно — позвоните в техподдержку.");
             Say("Если есть ещё вопрос — просто напишите.");
         }
         Say("До свидания!");
@@ -95,7 +97,8 @@ public class Bot
             Site: profile.Site,
             Location: profile.Location,
             Login: profile.Login,
-            Computer: profile.Computer);
+            Computer: profile.Computer,
+            BotVersion: AppVersion.Current.ToString());
     }
 
     // Вопрос 1: что случилось (категория). Возвращает false, если пользователь вышел.

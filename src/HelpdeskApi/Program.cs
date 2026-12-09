@@ -7,6 +7,8 @@
 // RequireAuthorization() — метод только после входа (cookie), иначе 401.
 // «Решена» → 409: решённую заявку менять нельзя.
 // WEBHOOK_URL — копия новой заявки уходит POST-запросом с JSON (интеграция с другой системой).
+// POST /tickets принимает и старый формат: недостающие поля → "" (обновление бота не ломает приём заявок).
+// /bot/version, /bot/files/… — раздача обновлений бота из папки UPDATES_PATH (её заполняет publish.sh).
 // Вопрос: «Где Swagger?» — AddSwaggerGen + UseSwagger/UseSwaggerUI, страница /swagger.
 // ────────────────────────────────────────────────────
 
@@ -30,6 +32,9 @@ builder.Services.AddDbContext<TicketDb>(options => options.UseSqlite($"Data Sour
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 110 * 1024 * 1024);
 var screenshotFolder = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dbPath))!, "screenshots");
 Directory.CreateDirectory(screenshotFolder);
+
+// Обновления бота: папку заполняет scripts/publish.sh (version.txt, windows/, linux/).
+var updatesFolder = Path.GetFullPath(builder.Configuration["UPDATES_PATH"] ?? "updates");
 
 // Учётка поддержки из .env. Логин или пароль не по правилам — API не запустится и скажет почему.
 var admin = new AdminAccount(builder.Configuration["ADMIN_LOGIN"] ?? "", builder.Configuration["ADMIN_PASSWORD"] ?? "");
@@ -103,20 +108,22 @@ app.MapPost("/tickets", async (NewTicket input, TicketDb db) =>
     if (string.IsNullOrWhiteSpace(input.Subject) || string.IsNullOrWhiteSpace(input.Category))
         return Results.BadRequest("Нужны тема и категория заявки.");
 
+    // ?? "" — старая версия бота могла не прислать поле, тогда оно пустое.
     var ticket = new Ticket
     {
         CreatedAt = DateTimeOffset.UtcNow,
         Subject = input.Subject,
         Category = input.Category,
-        Problem = input.Problem,
+        Problem = input.Problem ?? "",
         WorkTypeId = input.WorkTypeId,
-        WorkType = input.WorkType,
-        Description = input.Description,
-        AuthorName = input.AuthorName,
-        Site = input.Site,
-        Location = input.Location,
-        Login = input.Login,
-        Computer = input.Computer
+        WorkType = input.WorkType ?? "",
+        Description = input.Description ?? "",
+        AuthorName = input.AuthorName ?? "",
+        Site = input.Site ?? "",
+        Location = input.Location ?? "",
+        Login = input.Login ?? "",
+        Computer = input.Computer ?? "",
+        BotVersion = input.BotVersion ?? ""
     };
     db.Tickets.Add(ticket);
     await db.SaveChangesAsync();
@@ -259,5 +266,26 @@ app.MapGet("/tickets/{id:int}/screenshot", async (int id, TicketDb db) =>
 })
 .RequireAuthorization()
 .WithSummary("Фото заявки");
+
+// Актуальная версия бота (последний publish.sh). Админка сравнивает с версией в заявке.
+app.MapGet("/bot/version", () =>
+{
+    var file = Path.Combine(updatesFolder, "version.txt");
+    return File.Exists(file) ? File.ReadAllText(file).Trim() : "";
+})
+.WithSummary("Актуальная версия бота");
+
+// Файлы обновления для фонового агента: manifest.txt (+ .sig) и сами программы.
+// Только имя файла и только папки windows/linux — выйти за пределы папки обновлений нельзя.
+// Подлинность проверяет агент по подписи, поэтому вход не нужен.
+app.MapGet("/bot/files/{os}/{name}", (string os, string name) =>
+{
+    if (os != "windows" && os != "linux") return Results.NotFound();
+    if (name != Path.GetFileName(name)) return Results.NotFound();
+
+    var file = Path.Combine(updatesFolder, os, name);
+    return File.Exists(file) ? Results.File(file, "application/octet-stream") : Results.NotFound();
+})
+.WithSummary("Файл обновления бота");
 
 app.Run();

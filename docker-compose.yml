@@ -1,5 +1,6 @@
 # ШПАРГАЛКА: compose запускает контейнер API. ports 5180:8080 — снаружи 5180, внутри 8080.
 # volume helpdesk-data — база и фото живут отдельно от контейнера, переживают пересборку.
+# ./updates:/updates:ro — папка обновлений бота (её заполняет scripts/publish.sh), контейнер только читает.
 # environment из .env — учётка поддержки, в git не попадает.
 
 # Запуск API: скопируйте .env.example в .env, задайте логин и пароль, затем
@@ -14,8 +15,10 @@ services:
       ADMIN_LOGIN: ${ADMIN_LOGIN}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       WEBHOOK_URL: ${WEBHOOK_URL:-}   # необязательно: куда отправлять копию каждой новой заявки
+      UPDATES_PATH: /updates
     volumes:
       - helpdesk-data:/data   # база SQLite переживает перезапуск контейнера
+      - ./updates:/updates:ro # обновления бота: новая сборка видна сразу, без перезапуска API
     restart: unless-stopped
 
 volumes:
