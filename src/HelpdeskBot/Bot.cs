@@ -4,7 +4,6 @@
 // Методы Ask… возвращают bool: false = пользователь написал «выход».
 // while (true) + return — повторяем вопрос, пока не будет правильного ответа (несуществующий пункт).
 // out — метод возвращает несколько значений (ReadNumber: успех, число, остаток текста), как int.TryParse.
-// out _ — значение не нужно, важно только «есть ли цифра в начале».
 // ChooseFromMenu — один разбор «цифра + текст» и для первого сообщения, и для ответа на меню.
 // private — внутренние шаги диалога, снаружи вызывается только Run().
 // ?: — короткий if: условие ? если да : если нет.
@@ -98,7 +97,7 @@ public class Bot
             Location: profile.Location,
             Login: profile.Login,
             Computer: profile.Computer,
-            BotVersion: AppVersion.Current.ToString());
+            BotVersion: AppVersion.Current);
     }
 
     // Вопрос 1: что случилось (категория). Возвращает false, если пользователь вышел.
@@ -128,7 +127,7 @@ public class Bot
             if (reply == null) return false;
             if (ChooseFromMenu(reply)) return true;
 
-            if (ReadNumber(reply, out _, out _))
+            if (reply != "" && char.IsDigit(reply[0])) // начал с цифры, но такого пункта нет
             {
                 Say("Такого пункта нет. Выберите цифру из списка.");
                 continue;

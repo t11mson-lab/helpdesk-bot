@@ -14,17 +14,13 @@
 using System.Text;
 using System.Text.Json;
 using HelpdeskApi;
-using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Где лежит файл базы. В Docker это папка /data (её сохраняет volume).
-var dbPath = builder.Configuration["DB_PATH"] ?? "helpdesk.db";
-builder.Services.AddDbContext<TicketDb>(options => options.UseSqlite($"Data Source={dbPath}"));
-
-// Рядом с базой: папка screenshots (фото) и папка archive (заявки в JSON).
-var dataFolder = Path.GetDirectoryName(Path.GetFullPath(dbPath))!;
+// Папка с данными: база helpdesk.db, фото (screenshots) и архив JSON (archive). В Docker — /data.
+var dataFolder = builder.Configuration["DATA_PATH"] ?? ".";
+builder.Services.AddDbContext<TicketDb>(options => options.UseSqlite("Data Source=" + Path.Combine(dataFolder, "helpdesk.db")));
 var screenshotFolder = Path.Combine(dataFolder, "screenshots");
 Directory.CreateDirectory(screenshotFolder);
 var archive = new TicketArchive(Path.Combine(dataFolder, "archive"));
@@ -126,7 +122,11 @@ app.MapGet("/tickets", async (string? status, TicketDb db) =>
 
 // Одна заявка по номеру.
 app.MapGet("/tickets/{id:int}", async (int id, TicketDb db) =>
-    await db.Tickets.FindAsync(id) is Ticket ticket ? Results.Ok(ticket) : Results.NotFound())
+{
+    var ticket = await db.Tickets.FindAsync(id);
+    if (ticket == null) return Results.NotFound();
+    return Results.Ok(ticket);
+})
 .WithSummary("Заявка по номеру");
 
 // Сотрудник поддержки меняет статус заявки.
@@ -136,7 +136,7 @@ app.MapPatch("/tickets/{id:int}/status", async (int id, StatusChange change, Tic
         return Results.BadRequest("Допустимые статусы: " + string.Join(", ", statuses));
 
     var ticket = await db.Tickets.FindAsync(id);
-    if (ticket is null) return Results.NotFound();
+    if (ticket == null) return Results.NotFound();
     if (ticket.Status == "Решена") return Results.Conflict("Заявка решена, изменить её нельзя.");
 
     ticket.Status = change.Status;
@@ -150,7 +150,7 @@ app.MapPatch("/tickets/{id:int}/status", async (int id, StatusChange change, Tic
 app.MapPut("/tickets/{id:int}/answer", async (int id, AnswerChange change, TicketDb db) =>
 {
     var ticket = await db.Tickets.FindAsync(id);
-    if (ticket is null) return Results.NotFound();
+    if (ticket == null) return Results.NotFound();
     if (ticket.Status == "Решена") return Results.Conflict("Заявка решена, изменить её нельзя.");
 
     ticket.Answer = change.Answer.Trim();
@@ -171,7 +171,7 @@ app.MapPatch("/tickets/{id:int}/work-type", async (int id, WorkTypeChange change
         return Results.BadRequest("Такого вида работ нет в справочнике.");
 
     var ticket = await db.Tickets.FindAsync(id);
-    if (ticket is null) return Results.NotFound();
+    if (ticket == null) return Results.NotFound();
     if (ticket.Status == "Решена") return Results.Conflict("Заявка решена, изменить её нельзя.");
 
     ticket.WorkTypeId = change.WorkTypeId;
@@ -187,7 +187,7 @@ string[] imageTypes = [".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".heic"
 app.MapPost("/tickets/{id:int}/screenshot", async (int id, IFormFile file, TicketDb db) =>
 {
     var ticket = await db.Tickets.FindAsync(id);
-    if (ticket is null) return Results.NotFound();
+    if (ticket == null) return Results.NotFound();
 
     var extension = Path.GetExtension(file.FileName).ToLower();
     if (!imageTypes.Contains(extension))
@@ -212,10 +212,10 @@ app.MapPost("/tickets/{id:int}/screenshot", async (int id, IFormFile file, Ticke
 app.MapGet("/tickets/{id:int}/screenshot", async (int id, TicketDb db) =>
 {
     var ticket = await db.Tickets.FindAsync(id);
-    if (ticket is null || ticket.Screenshot == "") return Results.NotFound();
+    if (ticket == null || ticket.Screenshot == "") return Results.NotFound();
 
-    new FileExtensionContentTypeProvider().TryGetContentType(ticket.Screenshot, out var contentType);
-    return Results.File(Path.Combine(screenshotFolder, ticket.Screenshot), contentType ?? "application/octet-stream");
+    // application/octet-stream — «просто файл»: браузер скачает его под именем 12.png.
+    return Results.File(Path.Combine(screenshotFolder, ticket.Screenshot), "application/octet-stream", ticket.Screenshot);
 })
 .WithSummary("Фото заявки");
 

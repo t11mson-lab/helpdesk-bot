@@ -75,8 +75,14 @@ public static class Catalog
     ];
 
     // Найти категорию по цифре из меню. null — такой цифры нет.
-    public static Category? FindByNumber(int number) =>
-        All.FirstOrDefault(category => category.Number == number);
+    public static Category? FindByNumber(int number)
+    {
+        foreach (var category in All)
+        {
+            if (category.Number == number) return category;
+        }
+        return null;
+    }
 
     // Угадать категорию по словам (без ИИ, просто ключевые слова).
     // Побеждает категория с наибольшим числом совпадений; null — ничего не подошло.
@@ -99,7 +105,9 @@ public static class Catalog
     // Текст главного меню.
     public static string Menu()
     {
-        var lines = All.Select(category => $"  {category.Number} - {category.Title}");
-        return "Что случилось? Напишите цифру:\n" + string.Join("\n", lines);
+        var text = "Что случилось? Напишите цифру:";
+        foreach (var category in All)
+            text += $"\n  {category.Number} - {category.Title}";
+        return text;
     }
 }

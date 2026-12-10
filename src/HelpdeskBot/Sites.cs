@@ -1,7 +1,7 @@
 // ────────────────────────────────────────────────────
 // Справочник объектов (участков) компании. static — один список на всю программу.
 // Find — поиск по части названия без учёта регистра и «ё»: «самар» → три «Самарское шоссе».
-// LINQ Where(...).ToList() — отобрать подходящие элементы в новый список.
+// foreach — перебрать все объекты; found.Add — добавить подходящий в список найденных.
 // Объект в заявке — отдельное поле, чтобы считать статистику по объектам.
 // ────────────────────────────────────────────────────
 
@@ -23,12 +23,20 @@ public static class Sites
     public static List<string> Find(string text)
     {
         var query = Normalize(text);
-        if (query == "") return [];
+        var found = new List<string>();
+        if (query == "") return found;
 
-        var exact = All.Where(site => Normalize(site) == query).ToList();
-        if (exact.Count > 0) return exact;
-        return All.Where(site => Normalize(site).Contains(query)).ToList();
+        foreach (var site in All)
+        {
+            if (Normalize(site) == query) return new List<string> { site }; // название целиком — только он
+            if (Normalize(site).Contains(query)) found.Add(site);
+        }
+        return found;
     }
 
-    private static string Normalize(string text) => text.Trim().ToLower().Replace('ё', 'е');
+    // Для сравнения: без пробелов по краям, маленькими буквами, «ё» как «е».
+    private static string Normalize(string text)
+    {
+        return text.Trim().ToLower().Replace('ё', 'е');
+    }
 }

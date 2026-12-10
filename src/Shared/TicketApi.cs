@@ -15,8 +15,8 @@ namespace HelpdeskBot;
 
 public enum SendStatus { Sent, NoConnection, Rejected }
 
-// Чем закончилась отправка. Error — текст ошибки (для --debug и журнала агента).
-public record SendResult(SendStatus Status, int Id = 0, string Error = "");
+// Чем закончилась отправка: исход, номер заявки (0 — не создана), текст ошибки ("" — ошибки нет).
+public record SendResult(SendStatus Status, int Id, string Error);
 
 public class TicketApi
 {
@@ -42,11 +42,11 @@ public class TicketApi
         }
         catch (Exception error) // сервер не ответил
         {
-            return new SendResult(SendStatus.NoConnection, Error: error.Message);
+            return new SendResult(SendStatus.NoConnection, 0, error.Message);
         }
 
         if (!response.IsSuccessStatusCode) // ответил, но не принял
-            return new SendResult(SendStatus.Rejected, Error: $"{(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
+            return new SendResult(SendStatus.Rejected, 0, $"{(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
 
         var created = await response.Content.ReadFromJsonAsync<CreatedTicket>();
         var id = created!.Id;
@@ -56,7 +56,7 @@ public class TicketApi
             var photoError = await SendScreenshot(id, photo);
             if (photoError != "") return new SendResult(SendStatus.Sent, id, "Фото не отправлено: " + photoError);
         }
-        return new SendResult(SendStatus.Sent, id);
+        return new SendResult(SendStatus.Sent, id, "");
     }
 
     // Фото уходит вторым запросом, как файл. Возвращает "" или текст ошибки.

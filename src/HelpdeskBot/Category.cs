@@ -31,6 +31,11 @@ public class Category
     public int CountMatches(string text)
     {
         var lower = " " + text.ToLower(); // пробел в начале, чтобы « ключ» нашлось и в начале фразы
-        return keywords.Count(word => lower.Contains(word));
+        int count = 0;
+        foreach (var word in keywords)
+        {
+            if (lower.Contains(word)) count++;
+        }
+        return count;
     }
 }
