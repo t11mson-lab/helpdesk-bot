@@ -131,6 +131,7 @@ POST-запрос с JSON заявки (те же поля, что в `GET /tick
 | GET | `/tickets/{id}` | Одна заявка |
 | PATCH | `/tickets/{id}/status` | Сменить статус: Новая / В работе / Решена |
 | PUT | `/tickets/{id}/answer` | Ответ специалиста пользователю |
+| GET | `/work-types` | Справочник видов работ (из `Data/work-types.txt`): номер → название |
 | PATCH | `/tickets/{id}/work-type` | Исправить вид работ (только из справочника) |
 | POST | `/tickets/{id}/screenshot` | Прикрепить фото экрана (multipart, поле `file`) |
 | GET | `/tickets/{id}/screenshot` | Скачать фото экрана |

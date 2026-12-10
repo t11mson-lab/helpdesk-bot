@@ -62,7 +62,7 @@ Windows/Linux. API на ASP.NET Core Minimal API со Swagger UI, отдельн
 
 - 10.12.2026 — сокращение кода: миграции склеены в одну `Initial` (тестовая база пересоздана, старые
   тестовые заявки — в `archive-old/`), убраны режим `--debug`, переменная `HELPDESK_API_URL`
-  (адрес только из `api-url.txt`) и `GET /work-types`; в боте лямбды/LINQ заменены на `foreach`.
+  (адрес только из `api-url.txt`) (GET /work-types потом вернули — пригодится странице поддержки); в боте лямбды/LINQ заменены на `foreach`.
 
 ## Что осталось
 
