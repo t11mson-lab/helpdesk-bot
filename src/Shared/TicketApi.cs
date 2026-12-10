@@ -28,7 +28,6 @@ public class TicketApi
         this.apiUrl = apiUrl;
     }
 
-    public string Url => apiUrl;
 
     // Создать заявку, потом отправить фото (если есть).
     public async Task<SendResult> Create(TicketData ticket, string? photo)

@@ -18,7 +18,7 @@ public class MyTickets
 
     public MyTickets(string apiUrl, string login)
     {
-        this.apiUrl = apiUrl.TrimEnd('/');
+        this.apiUrl = apiUrl;
         this.login = login;
     }
 

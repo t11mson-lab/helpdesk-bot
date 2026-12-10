@@ -160,9 +160,6 @@ app.MapPut("/tickets/{id:int}/answer", async (int id, AnswerChange change, Ticke
 })
 .WithSummary("Ответить на заявку");
 
-// Справочник видов работ (из Data/work-types.txt).
-app.MapGet("/work-types", () => WorkTypes.All.Select(item => new { id = item.Key, name = item.Value }))
-.WithSummary("Справочник видов работ");
 
 // Поддержка исправляет вид работ, если бот выбрал не тот.
 app.MapPatch("/tickets/{id:int}/work-type", async (int id, WorkTypeChange change, TicketDb db) =>

@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace HelpdeskApi.Migrations
 {
     [DbContext(typeof(TicketDb))]
-    [Migration("20261208090739_CabinetToLocation")]
-    partial class CabinetToLocation
+    [Migration("20261210114057_Initial")]
+    partial class Initial
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -31,6 +31,10 @@ namespace HelpdeskApi.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("AuthorName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("BotVersion")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
@@ -65,6 +69,10 @@ namespace HelpdeskApi.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Site")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -72,6 +80,13 @@ namespace HelpdeskApi.Migrations
                     b.Property<string>("Subject")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<string>("WorkType")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("WorkTypeId")
+                        .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
 
