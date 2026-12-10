@@ -1,22 +1,20 @@
 # ШПАРГАЛКА: compose запускает контейнер API. ports 5180:8080 — снаружи 5180, внутри 8080.
 # volume helpdesk-data — база и фото живут отдельно от контейнера, переживают пересборку.
-# environment из .env — учётка поддержки, в git не попадает.
+# ./archive — архив заявок в JSON (по файлу на заявку) лежит прямо на сервере, рядом с этим файлом.
+# environment из .env (необязательно) — адрес вебхука, в git не попадает.
 
-# Запуск API: скопируйте .env.example в .env, задайте логин и пароль, затем
-#   docker compose up -d --build
+# Запуск API: docker compose up -d --build
 # Swagger: http://localhost:5180/swagger
 services:
   api:
     build: ./src/HelpdeskApi
     ports:
       - "5180:8080"
-    environment:                  # вход в админку, значения берутся из файла .env
-      ADMIN_LOGIN: ${ADMIN_LOGIN}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+    environment:
       WEBHOOK_URL: ${WEBHOOK_URL:-}   # необязательно: куда отправлять копию каждой новой заявки
-      BOT_VERSION: ${BOT_VERSION:-}   # актуальная версия бота: заявки от других версий помечаются «старый бот»
     volumes:
-      - helpdesk-data:/data   # база SQLite переживает перезапуск контейнера
+      - helpdesk-data:/data             # база SQLite и фото переживают перезапуск контейнера
+      - ./archive:/data/archive         # архив заявок в JSON — виден на сервере в папке archive
     restart: unless-stopped
 
 volumes:

@@ -62,8 +62,6 @@ Docker Engine внутри WSL 2 (бесплатно) или проверять 
 Для разработки Docker не обязателен — API запускается и без него:
 
 ```
-set ADMIN_LOGIN=support.admin
-set ADMIN_PASSWORD=Пароль123
 dotnet run --project src\HelpdeskApi
 ```
 
@@ -72,7 +70,7 @@ dotnet run --project src\HelpdeskApi
 | Программа | Зачем |
 |---|---|
 | DB Browser for SQLite — https://sqlitebrowser.org | открыть `helpdesk.db` и посмотреть заявки таблицей |
-| Браузер Chrome или Edge | админка `/admin` и Swagger `/swagger` (Edge уже есть в Windows 10) |
+| Браузер Chrome или Edge | Swagger `/swagger` — смотреть и менять заявки (Edge уже есть в Windows 10) |
 
 ## 5. Доступ в сеть (попросить открыть)
 

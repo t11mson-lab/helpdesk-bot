@@ -2,22 +2,18 @@
 // Весь API: настройка (builder) и методы (app.Map…). Это и есть Minimal API — без контроллеров.
 // AddDbContext — регистрируем базу; потом она сама передаётся в методы (внедрение зависимостей, DI).
 // Migrate() — при запуске база доводится до последней версии из папки Migrations, данные сохраняются.
-// Порядок middleware: Swagger → статические файлы → Authentication → Authorization.
 // MapGet/MapPost/… — адрес + лямбда-обработчик. Results.Ok/NotFound/BadRequest/Conflict — коды 200/404/400/409.
-// RequireAuthorization() — метод только после входа (cookie), иначе 401.
 // «Решена» → 409: решённую заявку менять нельзя.
+// archive.Save — после каждого изменения заявка записывается в archive/<номер>.json (TicketArchive).
 // WEBHOOK_URL — копия новой заявки уходит POST-запросом с JSON (интеграция с другой системой).
 // POST /tickets принимает и старый формат: недостающие поля → "" (обновление бота не ломает приём заявок).
-// /bot/version — актуальная версия бота из BOT_VERSION (.env); старые версии админка помечает.
+// Входа нет: API работает только во внутренней сети; страницу для поддержки компания сделает сама.
 // Вопрос: «Где Swagger?» — AddSwaggerGen + UseSwagger/UseSwaggerUI, страница /swagger.
 // ────────────────────────────────────────────────────
 
-using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using HelpdeskApi;
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 
@@ -27,34 +23,18 @@ var builder = WebApplication.CreateBuilder(args);
 var dbPath = builder.Configuration["DB_PATH"] ?? "helpdesk.db";
 builder.Services.AddDbContext<TicketDb>(options => options.UseSqlite($"Data Source={dbPath}"));
 
-// Фото лежат файлами рядом с базой, в папке screenshots.
+// Рядом с базой: папка screenshots (фото) и папка archive (заявки в JSON).
+var dataFolder = Path.GetDirectoryName(Path.GetFullPath(dbPath))!;
+var screenshotFolder = Path.Combine(dataFolder, "screenshots");
+Directory.CreateDirectory(screenshotFolder);
+var archive = new TicketArchive(Path.Combine(dataFolder, "archive"));
+
 // Лимит размера запроса — 110 МБ, чтобы прошло фото до 100 МБ (по умолчанию Kestrel пускает 30 МБ).
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 110 * 1024 * 1024);
-var screenshotFolder = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dbPath))!, "screenshots");
-Directory.CreateDirectory(screenshotFolder);
-
-// Актуальная версия бота (её печатает scripts/publish.sh). Заявки от других версий админка помечает.
-var botVersion = builder.Configuration["BOT_VERSION"] ?? "";
-
-// Учётка поддержки из .env. Логин или пароль не по правилам — API не запустится и скажет почему.
-var admin = new AdminAccount(builder.Configuration["ADMIN_LOGIN"] ?? "", builder.Configuration["ADMIN_PASSWORD"] ?? "");
 
 // Вебхук (необязательно): если задан WEBHOOK_URL, каждая новая заявка уходит туда POST-запросом с JSON.
 var webhookUrl = builder.Configuration["WEBHOOK_URL"] ?? "";
 var webhook = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-
-// Вход по cookie: после входа браузер хранит cookie, и методы поддержки становятся доступны.
-builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
-    .AddCookie(options =>
-    {
-        // Без входа API отвечает 401 «нужен вход», а не перенаправляет на другую страницу.
-        options.Events.OnRedirectToLogin = context =>
-        {
-            context.Response.StatusCode = 401;
-            return Task.CompletedTask;
-        };
-    });
-builder.Services.AddAuthorization();
 
 // Swagger: описание API и страница /swagger, где можно вызвать любой метод из браузера.
 builder.Services.AddEndpointsApiExplorer();
@@ -64,43 +44,19 @@ var app = builder.Build();
 
 // Приводим базу к последней версии структуры (папка Migrations).
 // Первый запуск — создаётся таблица; после изменения модели — добавляются новые столбцы,
-// а старые заявки остаются на месте.
+// а старые заявки остаются на месте. Заодно записываем все заявки в архив JSON.
 using (var scope = app.Services.CreateScope())
 {
-    scope.ServiceProvider.GetRequiredService<TicketDb>().Database.Migrate();
+    var db = scope.ServiceProvider.GetRequiredService<TicketDb>();
+    db.Database.Migrate();
+    foreach (var ticket in db.Tickets)
+        archive.Save(ticket);
 }
 
 app.UseSwagger();
 app.UseSwaggerUI();
-app.UseStaticFiles(); // отдаёт файлы из папки wwwroot: login.html и admin.html
-app.UseAuthentication();
-app.UseAuthorization();
 
 string[] statuses = ["Новая", "В работе", "Решена"];
-
-// Короткий адрес страницы техподдержки.
-app.MapGet("/admin", () => Results.Redirect("/admin.html")).ExcludeFromDescription();
-
-// Вход сотрудника поддержки. При успехе браузер получает cookie.
-app.MapPost("/login", async (LoginRequest input, HttpContext http) =>
-{
-    if (!admin.Check(input.Login, input.Password))
-    {
-        await Task.Delay(1000); // пауза замедляет подбор пароля
-        return Results.Unauthorized();
-    }
-    var identity = new ClaimsIdentity([new Claim(ClaimTypes.Name, input.Login)], CookieAuthenticationDefaults.AuthenticationScheme);
-    await http.SignInAsync(new ClaimsPrincipal(identity));
-    return Results.Ok();
-})
-.WithSummary("Вход поддержки");
-
-app.MapPost("/logout", async (HttpContext http) =>
-{
-    await http.SignOutAsync();
-    return Results.Ok();
-})
-.WithSummary("Выход");
 
 // Создать заявку (это вызывает бот).
 app.MapPost("/tickets", async (NewTicket input, TicketDb db) =>
@@ -127,6 +83,7 @@ app.MapPost("/tickets", async (NewTicket input, TicketDb db) =>
     };
     db.Tickets.Add(ticket);
     await db.SaveChangesAsync();
+    archive.Save(ticket);
 
     // Копия заявки на вебхук. Не дошла — не страшно: заявка уже сохранена в базе.
     if (webhookUrl != "")
@@ -157,8 +114,6 @@ app.MapGet("/my-tickets", async (string login, TicketDb db) =>
         .ToListAsync())
 .WithSummary("Мои заявки (для бота)");
 
-// Методы с .RequireAuthorization() доступны только после входа поддержки.
-
 // Список заявок, новые сверху. Можно отфильтровать по статусу.
 app.MapGet("/tickets", async (string? status, TicketDb db) =>
 {
@@ -167,13 +122,11 @@ app.MapGet("/tickets", async (string? status, TicketDb db) =>
         query = query.Where(t => t.Status == status);
     return await query.OrderByDescending(t => t.Id).ToListAsync();
 })
-.RequireAuthorization()
 .WithSummary("Список заявок");
 
 // Одна заявка по номеру.
 app.MapGet("/tickets/{id:int}", async (int id, TicketDb db) =>
     await db.Tickets.FindAsync(id) is Ticket ticket ? Results.Ok(ticket) : Results.NotFound())
-.RequireAuthorization()
 .WithSummary("Заявка по номеру");
 
 // Сотрудник поддержки меняет статус заявки.
@@ -188,9 +141,9 @@ app.MapPatch("/tickets/{id:int}/status", async (int id, StatusChange change, Tic
 
     ticket.Status = change.Status;
     await db.SaveChangesAsync();
+    archive.Save(ticket);
     return Results.Ok(ticket);
 })
-.RequireAuthorization()
 .WithSummary("Сменить статус");
 
 // Сотрудник поддержки пишет ответ. Пользователь увидит его в боте.
@@ -202,14 +155,13 @@ app.MapPut("/tickets/{id:int}/answer", async (int id, AnswerChange change, Ticke
 
     ticket.Answer = change.Answer.Trim();
     await db.SaveChangesAsync();
+    archive.Save(ticket);
     return Results.Ok(ticket);
 })
-.RequireAuthorization()
 .WithSummary("Ответить на заявку");
 
-// Справочник видов работ — для подсказок в админке.
+// Справочник видов работ (из Data/work-types.txt).
 app.MapGet("/work-types", () => WorkTypes.All.Select(item => new { id = item.Key, name = item.Value }))
-.RequireAuthorization()
 .WithSummary("Справочник видов работ");
 
 // Поддержка исправляет вид работ, если бот выбрал не тот.
@@ -225,9 +177,9 @@ app.MapPatch("/tickets/{id:int}/work-type", async (int id, WorkTypeChange change
     ticket.WorkTypeId = change.WorkTypeId;
     ticket.WorkType = WorkTypes.All[change.WorkTypeId];
     await db.SaveChangesAsync();
+    archive.Save(ticket);
     return Results.Ok(ticket);
 })
-.RequireAuthorization()
 .WithSummary("Сменить вид работ");
 
 // Прикрепить фото к заявке (бот вызывает после создания заявки).
@@ -250,6 +202,7 @@ app.MapPost("/tickets/{id:int}/screenshot", async (int id, IFormFile file, Ticke
 
     ticket.Screenshot = name;
     await db.SaveChangesAsync();
+    archive.Save(ticket);
     return Results.Ok(ticket);
 })
 .DisableAntiforgery() // запрос приходит от консольного бота, а не из HTML-формы
@@ -264,11 +217,6 @@ app.MapGet("/tickets/{id:int}/screenshot", async (int id, TicketDb db) =>
     new FileExtensionContentTypeProvider().TryGetContentType(ticket.Screenshot, out var contentType);
     return Results.File(Path.Combine(screenshotFolder, ticket.Screenshot), contentType ?? "application/octet-stream");
 })
-.RequireAuthorization()
 .WithSummary("Фото заявки");
-
-// Актуальная версия бота (BOT_VERSION в .env). Админка сравнивает с версией в заявке.
-app.MapGet("/bot/version", () => botVersion)
-.WithSummary("Актуальная версия бота");
 
 app.Run();

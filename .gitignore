@@ -10,3 +10,4 @@ obj/
 *.pdf
 .env
 dist/
+archive/

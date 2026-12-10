@@ -34,5 +34,3 @@ public record AnswerChange(string Answer);
 // Тело запроса на смену вида работ.
 public record WorkTypeChange(int WorkTypeId);
 
-// Вход сотрудника поддержки.
-public record LoginRequest(string Login, string Password);

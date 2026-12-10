@@ -4,8 +4,7 @@
 #   dist/linux/HelpdeskBot + HelpdeskAgent + helpdesk-bot.sh  — запуск из терминала
 # HelpdeskAgent — фоновый агент: досылает заявки, сохранённые без связи, даже когда бот закрыт.
 # В обе папки кладётся api-url.txt: впишите туда адрес сервера API.
-# Версия = дата и время сборки (2026.12.9.1530). Раздали новую версию — впишите её в .env сервера
-# (BOT_VERSION), тогда заявки от старых ботов админка пометит «старый бот».
+# Версия = дата и время сборки (2026.12.9.1530), она уходит в каждой заявке.
 # Использование: ./scripts/publish.sh http://192.168.1.10:5180
 set -e
 cd "$(dirname "$0")/.."
@@ -30,4 +29,4 @@ chmod +x dist/linux/HelpdeskBot dist/linux/HelpdeskAgent dist/linux/helpdesk-bot
 
 (cd dist && zip -qr HelpdeskBot-windows.zip windows && tar -czf HelpdeskBot-linux.tar.gz linux)
 ls -lh dist
-echo "Версия $VERSION — после раздачи впишите в .env сервера: BOT_VERSION=$VERSION"
+echo "Версия $VERSION"
