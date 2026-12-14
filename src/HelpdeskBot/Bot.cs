@@ -10,7 +10,8 @@ public class Bot
     private Option problem = Catalog.Other.Options[0];
     private string description = "";
     private string details = "";
-    private string? screenshot;
+    private string? attachment;
+    private bool cancelled;
 
     public Bot(UserProfile profile, TicketSender sender, MyTickets myTickets)
     {
@@ -22,27 +23,33 @@ public class Bot
     public async Task Run()
     {
         Say("Здравствуйте! Это техподдержка. Напишите, что случилось.");
-        Say("Если есть фото или скриншот — перетащите файл в это окно и нажмите Enter.");
-        Say("Посмотреть свои заявки и ответы: «мои заявки». Закрыть бота: «выход».");
+        Say("Можно прикрепить любой файл: перетащите его в это окно и нажмите Enter.");
+        Say("Команды: «мои заявки», «мои данные» (сменить кабинет или объект), «отмена», «выход».");
+
+        await sender.ResendUnsent();
 
         while (true)
         {
-            await sender.ResendUnsent();
-
+            cancelled = false;
             var first = Ask();
-            if (first == null) break;
             if (first == "") continue;
-            if (first.ToLower() == "мои заявки")
+            if (first != null && Phrases.IsThanks(first))
             {
-                await myTickets.Show();
+                Say("Пожалуйста! Если что-то случится — пишите.");
                 continue;
             }
 
-            var ticket = BuildTicket(first);
-            if (ticket == null) break;
+            var ticket = first == null ? null : BuildTicket(first);
+            if (ticket == null)
+            {
+                if (!cancelled) break;
+                attachment = null;
+                Say("Хорошо, ничего не отправляю. Если что-то случится — пишите.");
+                continue;
+            }
 
-            var result = await sender.Send(ticket, screenshot);
-            screenshot = null;
+            var result = await sender.Send(ticket, attachment);
+            attachment = null;
             if (result.Status == SendStatus.Sent)
                 Say($"Заявка №{result.Id} принята. Специалист свяжется с вами. Ответ можно посмотреть командой «мои заявки».");
             else if (result.Status == SendStatus.NoConnection)
@@ -88,15 +95,17 @@ public class Bot
         var guess = Catalog.Guess(first);
         if (guess != null)
         {
-            description = first;
             var answer = Ask($"Похоже, это «{guess.Title}». Верно?\n  1 - да\n  2 - нет");
             if (answer == null) return false;
-            if (answer.StartsWith("1") || answer.ToLower().StartsWith("да"))
+            if (Phrases.IsYes(answer))
             {
                 category = guess;
+                description = first;
                 return true;
             }
         }
+
+        if (!Phrases.IsEmpty(first)) AddDetails(first);
 
         while (true)
         {
@@ -167,10 +176,52 @@ public class Bot
         var site = AskSite();
         if (site == null) return false;
 
-        var place = Ask("Кабинет или место на объекте (например: каб. 34, склад). Не нужно — нажмите Enter:");
+        var place = AskPlace();
         if (place == null) return false;
 
         profile.Fill(name, site, place);
+        return true;
+    }
+
+    private string? AskPlace()
+    {
+        return Ask("Кабинет или место на объекте (например: каб. 34, склад). Не нужно — нажмите Enter:");
+    }
+
+    private bool EditProfile()
+    {
+        if (!profile.IsFilled)
+        {
+            Say("Имя и объект я спрошу при первой заявке.");
+            return true;
+        }
+
+        string? name = profile.Name;
+        string? site = profile.Site;
+        string? place = profile.Location;
+
+        var answer = Ask($"Сейчас: {profile.Name}, {profile.Where}. Что изменить?\n  1 - кабинет\n  2 - объект и кабинет\n  3 - имя\n  0 - ничего");
+        if (answer == "1") place = AskPlace();
+        if (answer == "2") site = AskSite();
+        if (answer == "2" && site != null) place = AskPlace();
+        if (answer == "3") name = Ask("Как вас зовут?");
+
+        if (answer == null || name == null || site == null || place == null)
+        {
+            if (!cancelled) return false;
+            cancelled = false;
+            Say("Данные не изменены.");
+            return true;
+        }
+
+        if (answer != "1" && answer != "2" && answer != "3")
+        {
+            Say("Данные не изменены.");
+            return true;
+        }
+
+        profile.Fill(name == "" ? profile.Name : name, site, place);
+        Say($"Сохранил: {profile.Name}, {profile.Where}.");
         return true;
     }
 
@@ -261,16 +312,38 @@ public class Bot
             var answer = Console.ReadLine();
             if (answer == null) return null;
             answer = answer.Trim();
-            if (answer.ToLower() == "выход" || answer.ToLower() == "exit") return null;
+            var command = answer.ToLower();
+            if (command == "выход" || command == "exit") return null;
+            if (command == "отмена" || command == "назад")
+            {
+                cancelled = true;
+                return null;
+            }
 
-            var path = Screenshot.FindPath(answer);
-            if (path == null) return answer;
+            var path = Attachment.FindPath(answer);
+            if (command == "мои заявки") myTickets.Show();
+            else if (command == "мои данные")
+            {
+                if (!EditProfile()) return null;
+            }
+            else if (path != null) Attach(path);
+            else return answer;
 
-            screenshot = path;
-            Say($"Фото прикреплено: {Path.GetFileName(path)}");
-
-            if (question == null) Say("Теперь напишите, что случилось.");
-            else Say("Продолжим: " + question.Split('\n')[0]);
+            if (question != null) Say("Продолжим. " + question);
+            else if (attachment != null) Say("Теперь напишите, что случилось.");
         }
+    }
+
+    private void Attach(string path)
+    {
+        var error = Attachment.Problem(path);
+        if (error != "")
+        {
+            Say(error);
+            return;
+        }
+        if (attachment != null) Say("К заявке идёт один файл, прежний заменён. Несколько файлов сожмите в архив.");
+        attachment = path;
+        Say($"Файл прикреплён: {Path.GetFileName(path)}");
     }
 }

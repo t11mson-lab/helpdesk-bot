@@ -3,30 +3,31 @@ using Microsoft.Data.Sqlite;
 
 namespace HelpdeskBot;
 
-public record UnsentTicket(long Id, TicketData Ticket, string Photo);
+public record UnsentTicket(long Id, TicketData Ticket, string FilePath);
 
 public class UnsentStore
 {
     private readonly string connectionString = "Data Source=" + Path.Combine(AppFolder.Path, "unsent.db");
-    private readonly string photoFolder = Path.Combine(AppFolder.Path, "unsent-photos");
+    private readonly string fileFolder = Path.Combine(AppFolder.Path, "unsent-files");
 
     public UnsentStore()
     {
         Directory.CreateDirectory(AppFolder.Path);
         using var connection = Open();
         var command = connection.CreateCommand();
+        // Столбец называется Photo с тех пор, когда прикреплять можно было только фото.
         command.CommandText = "CREATE TABLE IF NOT EXISTS Unsent (Id INTEGER PRIMARY KEY AUTOINCREMENT, Ticket TEXT NOT NULL, Photo TEXT)";
         command.ExecuteNonQuery();
     }
 
-    public void Add(TicketData ticket, string? photo)
+    public void Add(TicketData ticket, string? file)
     {
         string copy = "";
-        if (photo != null)
+        if (file != null && File.Exists(file))
         {
-            Directory.CreateDirectory(photoFolder);
-            copy = Path.Combine(photoFolder, Guid.NewGuid() + Path.GetExtension(photo));
-            File.Copy(photo, copy);
+            Directory.CreateDirectory(fileFolder);
+            copy = Path.Combine(fileFolder, Guid.NewGuid() + Path.GetExtension(file));
+            File.Copy(file, copy);
         }
 
         using var connection = Open();
@@ -47,8 +48,8 @@ public class UnsentStore
         while (reader.Read())
         {
             var ticket = JsonSerializer.Deserialize<TicketData>(reader.GetString(1))!;
-            var photo = reader.IsDBNull(2) ? "" : reader.GetString(2); // в старых записях вместо "" — пусто (NULL)
-            result.Add(new UnsentTicket(reader.GetInt64(0), ticket, photo));
+            var file = reader.IsDBNull(2) ? "" : reader.GetString(2); // в старых записях вместо "" — пусто (NULL)
+            result.Add(new UnsentTicket(reader.GetInt64(0), ticket, file));
         }
         return result;
     }
@@ -61,7 +62,7 @@ public class UnsentStore
 
         foreach (var item in All())
         {
-            var result = await api.Create(item.Ticket, item.Photo);
+            var result = await api.Create(item.Ticket, item.FilePath);
             if (result.Status == SendStatus.NoConnection) break;
             if (result.Status == SendStatus.Rejected) continue;
             Remove(item);
@@ -78,7 +79,7 @@ public class UnsentStore
         command.Parameters.AddWithValue("$id", item.Id);
         command.ExecuteNonQuery();
 
-        if (File.Exists(item.Photo)) File.Delete(item.Photo);
+        if (File.Exists(item.FilePath)) File.Delete(item.FilePath);
     }
 
     private SqliteConnection Open()

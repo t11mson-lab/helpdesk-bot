@@ -9,14 +9,14 @@ public record SendResult(SendStatus Status, int Id, string Error);
 public class TicketApi
 {
     private readonly string apiUrl;
-    private readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(120) }; // большой таймаут — для фото
+    private readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(120) }; // большой таймаут — для файла
 
     public TicketApi(string apiUrl)
     {
         this.apiUrl = apiUrl;
     }
 
-    public async Task<SendResult> Create(TicketData ticket, string? photo)
+    public async Task<SendResult> Create(TicketData ticket, string? file)
     {
         HttpResponseMessage response;
         try
@@ -35,15 +35,15 @@ public class TicketApi
         var created = await response.Content.ReadFromJsonAsync<CreatedTicket>();
         var id = created!.Id;
 
-        if (photo != null && File.Exists(photo))
+        if (file != null && File.Exists(file))
         {
-            var photoError = await SendScreenshot(id, photo);
-            if (photoError != "") return new SendResult(SendStatus.Sent, id, "Фото не отправлено: " + photoError);
+            var fileError = await SendFile(id, file);
+            if (fileError != "") return new SendResult(SendStatus.Sent, id, "Файл не отправлен: " + fileError);
         }
         return new SendResult(SendStatus.Sent, id, "");
     }
 
-    private async Task<string> SendScreenshot(int id, string path)
+    private async Task<string> SendFile(int id, string path)
     {
         try
         {

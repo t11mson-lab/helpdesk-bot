@@ -14,12 +14,12 @@ public class MyTickets
         this.login = login;
     }
 
-    public async Task Show()
+    public void Show()
     {
         List<TicketInfo>? tickets;
         try
         {
-            tickets = await http.GetFromJsonAsync<List<TicketInfo>>($"{apiUrl}/my-tickets?login={Uri.EscapeDataString(login)}");
+            tickets = http.GetFromJsonAsync<List<TicketInfo>>($"{apiUrl}/my-tickets?login={Uri.EscapeDataString(login)}").Result;
         }
         catch (Exception)
         {

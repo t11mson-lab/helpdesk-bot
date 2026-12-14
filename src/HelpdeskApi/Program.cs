@@ -5,14 +5,14 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Папка с данными: база helpdesk.db, фото (screenshots) и архив JSON (archive). В Docker — /data.
+// Папка с данными: база helpdesk.db, приложенные файлы (screenshots) и архив JSON (archive). В Docker — /data.
 var dataFolder = builder.Configuration["DATA_PATH"] ?? ".";
 builder.Services.AddDbContext<TicketDb>(options => options.UseSqlite("Data Source=" + Path.Combine(dataFolder, "helpdesk.db")));
 var screenshotFolder = Path.Combine(dataFolder, "screenshots");
 Directory.CreateDirectory(screenshotFolder);
 var archive = new TicketArchive(Path.Combine(dataFolder, "archive"));
 
-// Лимит размера запроса — 110 МБ, чтобы прошло фото до 100 МБ (по умолчанию Kestrel пускает 30 МБ).
+// Лимит размера запроса — 110 МБ, чтобы прошёл файл до 100 МБ (по умолчанию Kestrel пускает 30 МБ).
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 110 * 1024 * 1024);
 
 // Вебхук (необязательно): если задан WEBHOOK_URL, каждая новая заявка уходит туда POST-запросом с JSON.
@@ -155,20 +155,17 @@ app.MapPatch("/tickets/{id:int}/work-type", async (int id, WorkTypeChange change
 })
 .WithSummary("Сменить вид работ");
 
-string[] imageTypes = [".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".heic", ".tif", ".tiff"];
+// Адрес называется screenshot с тех пор, когда прикреплять можно было только фото: его знают старые боты.
 app.MapPost("/tickets/{id:int}/screenshot", async (int id, IFormFile file, TicketDb db) =>
 {
     var ticket = await db.Tickets.FindAsync(id);
     if (ticket == null) return Results.NotFound();
 
-    var extension = Path.GetExtension(file.FileName).ToLower();
-    if (!imageTypes.Contains(extension))
-        return Results.BadRequest("Нужна картинка: " + string.Join(", ", imageTypes));
-    if (file.Length == 0 || file.Length > 100 * 1024 * 1024)
-        return Results.BadRequest("Размер файла — от 1 байта до 100 МБ.");
+    if (file.Length > 100 * 1024 * 1024)
+        return Results.BadRequest("Файл больше 100 МБ.");
 
     // Имя файла задаём сами (номер заявки), а не берём от клиента: так безопаснее.
-    var name = id + extension;
+    var name = id + Path.GetExtension(file.FileName).ToLower();
     using (var stream = File.Create(Path.Combine(screenshotFolder, name)))
         await file.CopyToAsync(stream);
 
@@ -178,7 +175,7 @@ app.MapPost("/tickets/{id:int}/screenshot", async (int id, IFormFile file, Ticke
     return Results.Ok(ticket);
 })
 .DisableAntiforgery() // запрос приходит от консольного бота, а не из HTML-формы
-.WithSummary("Прикрепить фото");
+.WithSummary("Прикрепить файл");
 
 app.MapGet("/tickets/{id:int}/screenshot", async (int id, TicketDb db) =>
 {
@@ -187,6 +184,6 @@ app.MapGet("/tickets/{id:int}/screenshot", async (int id, TicketDb db) =>
 
     return Results.File(Path.Combine(screenshotFolder, ticket.Screenshot), "application/octet-stream", ticket.Screenshot);
 })
-.WithSummary("Фото заявки");
+.WithSummary("Файл заявки");
 
 app.Run();
