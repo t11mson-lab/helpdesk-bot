@@ -1,14 +1,3 @@
-// ────────────────────────────────────────────────────
-// Фоновый агент: программа без окна, работает, даже когда бот закрыт. Пользователь о ней не знает.
-// Раз в минуту досылает заявки, сохранённые без связи. Больше ничего не делает.
-// Обновлений сам не качает: антивирус считает самообновление вирусным поведением —
-// новые версии раздаёт администратор (Kaspersky Security Center или вручную).
-// Запускается: ботом при каждом запуске и сам при входе в систему (Autostart).
-// agent.lock — замок: второй агент видит, что первый уже работает, и сразу выходит.
-// PosixSignalRegistration — на Linux не завершаться от закрытия терминала (SIGHUP) и Ctrl+C (SIGINT).
-// while (true) + Task.Delay — бесконечный цикл с паузой: «проверил — подождал минуту — снова».
-// ────────────────────────────────────────────────────
-
 using System.Runtime.InteropServices;
 using HelpdeskAgent;
 using HelpdeskBot;
@@ -17,7 +6,7 @@ using HelpdeskBot;
 AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write("Агент упал: " + e.ExceptionObject);
 
 using var instance = AppFolder.TryLock("agent.lock");
-if (instance == null) return; // агент уже работает
+if (instance == null) return;
 
 // Linux: агент запущен из терминала бота — не умирать вместе с терминалом.
 using var hangup = OperatingSystem.IsWindows() ? null : PosixSignalRegistration.Create(PosixSignal.SIGHUP, signal => signal.Cancel = true);

@@ -1,10 +1,3 @@
-// ────────────────────────────────────────────────────
-// Справочник объектов (участков) компании. static — один список на всю программу.
-// Find — поиск по части названия без учёта регистра и «ё»: «самар» → три «Самарское шоссе».
-// foreach — перебрать все объекты; found.Add — добавить подходящий в список найденных.
-// Объект в заявке — отдельное поле, чтобы считать статистику по объектам.
-// ────────────────────────────────────────────────────
-
 namespace HelpdeskBot;
 
 public static class Sites
@@ -19,7 +12,6 @@ public static class Sites
         "Фаворит (Зыряновск)", "ХанТау", "ХромТау", "Челябинск", "Шарык", "Элеватор (Зыряновск)"
     ];
 
-    // Объекты, в названии которых есть введённый текст. Совпало название целиком — только он.
     public static List<string> Find(string text)
     {
         var query = Normalize(text);
@@ -28,13 +20,12 @@ public static class Sites
 
         foreach (var site in All)
         {
-            if (Normalize(site) == query) return new List<string> { site }; // название целиком — только он
+            if (Normalize(site) == query) return new List<string> { site };
             if (Normalize(site).Contains(query)) found.Add(site);
         }
         return found;
     }
 
-    // Для сравнения: без пробелов по краям, маленькими буквами, «ё» как «е».
     private static string Normalize(string text)
     {
         return text.Trim().ToLower().Replace('ё', 'е');

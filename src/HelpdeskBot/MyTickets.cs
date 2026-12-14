@@ -1,15 +1,7 @@
-// ────────────────────────────────────────────────────
-// Команда «мои заявки»: GET /my-tickets?login=… → номер, тема, статус, ответ поддержки.
-// GetFromJsonAsync — запрос и превращение JSON обратно в объекты (десериализация).
-// private record TicketInfo — боту нужны только 4 поля, остальное из ответа игнорируется.
-// Uri.EscapeDataString — безопасно подставить логин в адрес.
-// ────────────────────────────────────────────────────
-
 using System.Net.Http.Json;
 
 namespace HelpdeskBot;
 
-// Команда «мои заявки»: последние заявки пользователя со статусом и ответом поддержки.
 public class MyTickets
 {
     private readonly string apiUrl;
@@ -42,7 +34,7 @@ public class MyTickets
         }
 
         Console.WriteLine("Бот: Ваши заявки:");
-        foreach (var ticket in tickets) // API отдаёт 10 последних, новые сверху
+        foreach (var ticket in tickets)
         {
             Console.WriteLine($"  №{ticket.Id} · {ticket.Status} · {ticket.Subject}");
             if (ticket.Answer != "")
@@ -50,6 +42,5 @@ public class MyTickets
         }
     }
 
-    // Из заявки боту нужны только эти поля.
     private record TicketInfo(int Id, string Subject, string Status, string Answer);
 }

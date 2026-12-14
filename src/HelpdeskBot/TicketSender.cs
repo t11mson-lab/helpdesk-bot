@@ -1,10 +1,3 @@
-// ────────────────────────────────────────────────────
-// Отправка заявки глазами пользователя: показать, что уходит, отправить через TicketApi,
-// не получилось — сохранить в UnsentStore (дошлёт фоновый агент или сам бот).
-// Сама работа с HTTP — в src/Shared/TicketApi.cs (общая с агентом).
-// ShowToUser — понятная карточка «Передаём в техподдержку» (пункт ТЗ: показать, какие данные уходят).
-// ────────────────────────────────────────────────────
-
 namespace HelpdeskBot;
 
 public class TicketSender
@@ -17,7 +10,6 @@ public class TicketSender
         this.api = api;
     }
 
-    // Отправить новую заявку и, если есть, фото. Не ушла — сохраняем, она уйдёт позже сама.
     public async Task<SendResult> Send(TicketData ticket, string? photo)
     {
         ShowToUser(ticket, photo);
@@ -29,14 +21,12 @@ public class TicketSender
         return result;
     }
 
-    // Дослать заявки, сохранённые без связи (обычно это делает фоновый агент, бот — на всякий случай).
     public async Task ResendUnsent()
     {
         foreach (var line in await unsent.SendAll(api))
             Console.WriteLine($"Бот: Заявка, сохранённая без связи, отправлена: {line}.");
     }
 
-    // Что увидит обычный пользователь — без технических слов.
     private static void ShowToUser(TicketData ticket, string? screenshot)
     {
         var what = ticket.Problem == "Другое" ? ticket.Category : ticket.Category + " — " + ticket.Problem.ToLower();

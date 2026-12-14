@@ -1,16 +1,3 @@
-// ────────────────────────────────────────────────────
-// Весь API: настройка (builder) и методы (app.Map…). Это и есть Minimal API — без контроллеров.
-// AddDbContext — регистрируем базу; потом она сама передаётся в методы (внедрение зависимостей, DI).
-// Migrate() — при запуске база доводится до последней версии из папки Migrations, данные сохраняются.
-// MapGet/MapPost/… — адрес + лямбда-обработчик. Results.Ok/NotFound/BadRequest/Conflict — коды 200/404/400/409.
-// «Решена» → 409: решённую заявку менять нельзя.
-// archive.Save — после каждого изменения заявка записывается в archive/<номер>.json (TicketArchive).
-// WEBHOOK_URL — копия новой заявки уходит POST-запросом с JSON (интеграция с другой системой).
-// POST /tickets принимает и старый формат: недостающие поля → "" (обновление бота не ломает приём заявок).
-// Входа нет: API работает только во внутренней сети; страницу для поддержки компания сделает сама.
-// Вопрос: «Где Swagger?» — AddSwaggerGen + UseSwagger/UseSwaggerUI, страница /swagger.
-// ────────────────────────────────────────────────────
-
 using System.Text;
 using System.Text.Json;
 using HelpdeskApi;
@@ -32,15 +19,11 @@ builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 
 var webhookUrl = builder.Configuration["WEBHOOK_URL"] ?? "";
 var webhook = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
 
-// Swagger: описание API и страница /swagger, где можно вызвать любой метод из браузера.
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
 
-// Приводим базу к последней версии структуры (папка Migrations).
-// Первый запуск — создаётся таблица; после изменения модели — добавляются новые столбцы,
-// а старые заявки остаются на месте. Заодно записываем все заявки в архив JSON.
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<TicketDb>();
@@ -54,7 +37,6 @@ app.UseSwaggerUI();
 
 string[] statuses = ["Новая", "В работе", "Решена"];
 
-// Создать заявку (это вызывает бот).
 app.MapPost("/tickets", async (NewTicket input, TicketDb db) =>
 {
     if (string.IsNullOrWhiteSpace(input.Subject) || string.IsNullOrWhiteSpace(input.Category))
@@ -81,7 +63,6 @@ app.MapPost("/tickets", async (NewTicket input, TicketDb db) =>
     await db.SaveChangesAsync();
     archive.Save(ticket);
 
-    // Копия заявки на вебхук. Не дошла — не страшно: заявка уже сохранена в базе.
     if (webhookUrl != "")
     {
         try
@@ -99,8 +80,6 @@ app.MapPost("/tickets", async (NewTicket input, TicketDb db) =>
 })
 .WithSummary("Создать заявку");
 
-// Команда бота «мои заявки»: последние 10 заявок одной учётной записи,
-// только номер, тема, статус и ответ — без чужих данных.
 app.MapGet("/my-tickets", async (string login, TicketDb db) =>
     await db.Tickets
         .Where(t => t.Login == login)
@@ -110,7 +89,6 @@ app.MapGet("/my-tickets", async (string login, TicketDb db) =>
         .ToListAsync())
 .WithSummary("Мои заявки (для бота)");
 
-// Список заявок, новые сверху. Можно отфильтровать по статусу.
 app.MapGet("/tickets", async (string? status, TicketDb db) =>
 {
     var query = db.Tickets.AsQueryable();
@@ -120,7 +98,6 @@ app.MapGet("/tickets", async (string? status, TicketDb db) =>
 })
 .WithSummary("Список заявок");
 
-// Одна заявка по номеру.
 app.MapGet("/tickets/{id:int}", async (int id, TicketDb db) =>
 {
     var ticket = await db.Tickets.FindAsync(id);
@@ -129,7 +106,6 @@ app.MapGet("/tickets/{id:int}", async (int id, TicketDb db) =>
 })
 .WithSummary("Заявка по номеру");
 
-// Сотрудник поддержки меняет статус заявки.
 app.MapPatch("/tickets/{id:int}/status", async (int id, StatusChange change, TicketDb db) =>
 {
     if (!statuses.Contains(change.Status))
@@ -146,7 +122,6 @@ app.MapPatch("/tickets/{id:int}/status", async (int id, StatusChange change, Tic
 })
 .WithSummary("Сменить статус");
 
-// Сотрудник поддержки пишет ответ. Пользователь увидит его в боте.
 app.MapPut("/tickets/{id:int}/answer", async (int id, AnswerChange change, TicketDb db) =>
 {
     var ticket = await db.Tickets.FindAsync(id);
@@ -160,11 +135,9 @@ app.MapPut("/tickets/{id:int}/answer", async (int id, AnswerChange change, Ticke
 })
 .WithSummary("Ответить на заявку");
 
-// Справочник видов работ (из Data/work-types.txt) — например, для выпадающего списка на странице поддержки.
 app.MapGet("/work-types", () => WorkTypes.All)
 .WithSummary("Справочник видов работ");
 
-// Поддержка исправляет вид работ, если бот выбрал не тот.
 app.MapPatch("/tickets/{id:int}/work-type", async (int id, WorkTypeChange change, TicketDb db) =>
 {
     if (!WorkTypes.All.ContainsKey(change.WorkTypeId))
@@ -182,7 +155,6 @@ app.MapPatch("/tickets/{id:int}/work-type", async (int id, WorkTypeChange change
 })
 .WithSummary("Сменить вид работ");
 
-// Прикрепить фото к заявке (бот вызывает после создания заявки).
 string[] imageTypes = [".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".heic", ".tif", ".tiff"];
 app.MapPost("/tickets/{id:int}/screenshot", async (int id, IFormFile file, TicketDb db) =>
 {
@@ -208,13 +180,11 @@ app.MapPost("/tickets/{id:int}/screenshot", async (int id, IFormFile file, Ticke
 .DisableAntiforgery() // запрос приходит от консольного бота, а не из HTML-формы
 .WithSummary("Прикрепить фото");
 
-// Скачать фото заявки.
 app.MapGet("/tickets/{id:int}/screenshot", async (int id, TicketDb db) =>
 {
     var ticket = await db.Tickets.FindAsync(id);
     if (ticket == null || ticket.Screenshot == "") return Results.NotFound();
 
-    // application/octet-stream — «просто файл»: браузер скачает его под именем 12.png.
     return Results.File(Path.Combine(screenshotFolder, ticket.Screenshot), "application/octet-stream", ticket.Screenshot);
 })
 .WithSummary("Фото заявки");

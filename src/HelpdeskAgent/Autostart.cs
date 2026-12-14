@@ -1,11 +1,3 @@
-// ────────────────────────────────────────────────────
-// Автозапуск агента при входе в систему — без прав администратора, только для своей учётки.
-// Windows: реестр HKCU\...\CurrentVersion\Run — программы оттуда Windows запускает при входе.
-// Linux: служба systemd пользователя (~/.config/systemd/user), systemctl --user enable.
-//   Restart=on-failure — агент упал с ошибкой → systemd поднимет снова (выход «уже работает» — нет).
-// Записываем при каждом запуске агента: папку с ботом могли перенести — путь обновится.
-// ────────────────────────────────────────────────────
-
 using System.Diagnostics;
 using Microsoft.Win32;
 using HelpdeskBot;
@@ -51,7 +43,7 @@ public static class Autostart
             WantedBy=default.target
 
             """;
-        if (File.Exists(file) && File.ReadAllText(file) == text) return; // уже настроено
+        if (File.Exists(file) && File.ReadAllText(file) == text) return;
 
         Directory.CreateDirectory(folder);
         File.WriteAllText(file, text);
@@ -60,7 +52,6 @@ public static class Autostart
         Log.Write("Автозапуск настроен: " + file);
     }
 
-    // Выполнить команду; её вывод — в журнал агента, а не на экран пользователя.
     private static void Run(string program, string arguments)
     {
         using var process = Process.Start(new ProcessStartInfo(program, arguments)

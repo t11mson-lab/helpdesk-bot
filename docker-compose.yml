@@ -1,8 +1,3 @@
-# compose запускает контейнер API. ports 5180:8080 — снаружи 5180, внутри 8080.
-# volume helpdesk-data — база и фото живут отдельно от контейнера, переживают пересборку.
-# ./archive — архив заявок в JSON (по файлу на заявку) лежит прямо на сервере, рядом с этим файлом.
-# environment из .env (необязательно) — адрес вебхука, в git не попадает.
-
 # Запуск API: docker compose up -d --build
 # Swagger: http://localhost:5180/swagger
 services:

@@ -1,6 +1,3 @@
-# два этапа. sdk — компилирует (dotnet publish), aspnet — лёгкий образ только для запуска.
-# Так итоговый образ меньше и без компилятора.
-
 # Сборка: SDK-образ компилирует проект.
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src

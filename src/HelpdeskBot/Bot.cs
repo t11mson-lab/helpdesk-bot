@@ -1,33 +1,16 @@
-// ────────────────────────────────────────────────────
-// Диалог: задаёт вопросы по очереди и собирает TicketData.
-// Поля category/problem/description/details — ответы по текущей заявке, каждый Ask… заполняет своё.
-// Методы Ask… возвращают bool: false = пользователь написал «выход».
-// while (true) + return — повторяем вопрос, пока не будет правильного ответа (несуществующий пункт).
-// out — метод возвращает несколько значений (ReadNumber: успех, число, остаток текста), как int.TryParse.
-// ChooseFromMenu — один разбор «цифра + текст» и для первого сообщения, и для ответа на меню.
-// private — внутренние шаги диалога, снаружи вызывается только Run().
-// ?: — короткий if: условие ? если да : если нет.
-// Вопрос: «Как бот понимает цифру?» — ReadNumber делит строку по первому пробелу и пробует int.TryParse.
-// Вопрос: «Почему не больше 3 вопросов?» — категория, уточнение, описание (если его ещё нет); имя и место — один раз.
-// ────────────────────────────────────────────────────
-
 namespace HelpdeskBot;
 
-// Диалог с пользователем в терминале.
-// Задача — за 2–3 простых вопроса (ответы цифрами) собрать заявку,
-// которую специалисту не придётся переспрашивать.
 public class Bot
 {
     private readonly UserProfile profile;
     private readonly TicketSender sender;
     private readonly MyTickets myTickets;
 
-    // Ответы по текущей заявке. Каждый вопрос заполняет своё поле.
     private Category category = Catalog.Other;
-    private Option problem = Catalog.Other.Options[0]; // выбранный вариант (по умолчанию «Другое»)
-    private string description = "";  // всё, что человек написал о проблеме
-    private string details = "";      // то, что он написал уже после выбора категории
-    private string? screenshot; // путь к фото, если прислали
+    private Option problem = Catalog.Other.Options[0];
+    private string description = "";
+    private string details = "";
+    private string? screenshot;
 
     public Bot(UserProfile profile, TicketSender sender, MyTickets myTickets)
     {
@@ -36,7 +19,6 @@ public class Bot
         this.myTickets = myTickets;
     }
 
-    // Главный цикл: читаем сообщение, собираем заявку, отправляем, ждём следующую.
     public async Task Run()
     {
         Say("Здравствуйте! Это техподдержка. Напишите, что случилось.");
@@ -45,11 +27,11 @@ public class Bot
 
         while (true)
         {
-            await sender.ResendUnsent(); // заявки, сохранённые без связи, уходят сами
+            await sender.ResendUnsent();
 
             var first = Ask();
-            if (first == null) break;   // пользователь вышел
-            if (first == "") continue;  // пустая строка — ждём дальше
+            if (first == null) break;
+            if (first == "") continue;
             if (first.ToLower() == "мои заявки")
             {
                 await myTickets.Show();
@@ -60,7 +42,7 @@ public class Bot
             if (ticket == null) break;
 
             var result = await sender.Send(ticket, screenshot);
-            screenshot = null; // фото ушло с этой заявкой, следующая начнётся без него
+            screenshot = null;
             if (result.Status == SendStatus.Sent)
                 Say($"Заявка №{result.Id} принята. Специалист свяжется с вами. Ответ можно посмотреть командой «мои заявки».");
             else if (result.Status == SendStatus.NoConnection)
@@ -72,7 +54,6 @@ public class Bot
         Say("До свидания!");
     }
 
-    // Собрать заявку: по очереди задаём вопросы. null — пользователь вышел посреди диалога.
     private TicketData? BuildTicket(string first)
     {
         category = Catalog.Other;
@@ -100,17 +81,14 @@ public class Bot
             BotVersion: AppVersion.Current);
     }
 
-    // Вопрос 1: что случилось (категория). Возвращает false, если пользователь вышел.
     private bool AskCategory(string first)
     {
-        // Сразу написал цифру из меню, например «2 не печатает».
         if (ChooseFromMenu(first)) return true;
 
-        // Написал словами, например «не печатает принтер» — угадываем и просим подтвердить.
         var guess = Catalog.Guess(first);
         if (guess != null)
         {
-            description = first; // текст пригодится, но это ещё не подробности: категорию угадали по нему
+            description = first;
             var answer = Ask($"Похоже, это «{guess.Title}». Верно?\n  1 - да\n  2 - нет");
             if (answer == null) return false;
             if (answer.StartsWith("1") || answer.ToLower().StartsWith("да"))
@@ -120,31 +98,28 @@ public class Bot
             }
         }
 
-        // Просто поздоровался или угадали неверно — показываем меню.
         while (true)
         {
             var reply = Ask(Catalog.Menu() + "\nМожно сразу с описанием, например: 2 не печатает");
             if (reply == null) return false;
             if (ChooseFromMenu(reply)) return true;
 
-            if (reply != "" && char.IsDigit(reply[0])) // начал с цифры, но такого пункта нет
+            if (reply != "" && char.IsDigit(reply[0]))
             {
                 Say("Такого пункта нет. Выберите цифру из списка.");
                 continue;
             }
 
-            // Цифру не написал. Не мучаем повторным вопросом: пробуем угадать, иначе «Другое».
             category = Catalog.Guess(reply) ?? Catalog.Other;
             AddDetails(reply);
             return true;
         }
     }
 
-    // Вопрос 2: что именно (если у категории есть варианты).
     private bool AskProblem()
     {
-        problem = category.Options[category.Options.Length - 1]; // пока не выбрал — «Другое»
-        if (category.Options.Length == 1) return true;           // кроме «Другое» вариантов нет
+        problem = category.Options[category.Options.Length - 1];
+        if (category.Options.Length == 1) return true;
 
         while (true)
         {
@@ -153,7 +128,7 @@ public class Bot
 
             if (!ReadNumber(answer, out int number, out string text))
             {
-                AddDetails(answer); // ответил словами — сохраним как описание
+                AddDetails(answer);
                 return true;
             }
 
@@ -167,9 +142,6 @@ public class Bot
         }
     }
 
-    // Вопрос 3: пара слов своими словами.
-    // Если выбрано «Другое», без подробностей специалисту непонятно, что случилось, — спрашиваем обязательно.
-    // Если проблема понятна из меню, спрашиваем, только когда человек вообще ничего не написал.
     private bool AskDescription()
     {
         if (problem.Title == "Другое" && details != "") return true;
@@ -185,7 +157,6 @@ public class Bot
         return true;
     }
 
-    // Имя и место — только при самом первом обращении с этого компьютера.
     private bool AskProfile()
     {
         if (profile.IsFilled) return true;
@@ -203,12 +174,10 @@ public class Bot
         return true;
     }
 
-    // Объект: пишут часть названия. Одно совпадение — берём его, несколько — уточняем цифрой,
-    // ничего не нашли — показываем весь список. Возвращает null, если пользователь вышел.
     private string? AskSite()
     {
         var answer = Ask("На каком объекте вы работаете? Напишите название или его часть, например: Самарское");
-        var shown = new List<string>(); // список, который показали последним (для ответа цифрой)
+        var shown = new List<string>();
 
         while (answer != null)
         {
@@ -231,10 +200,8 @@ public class Bot
         return null;
     }
 
-    // Тема для специалиста: «Принтер: не печатает / не сканирует, каб. 34, Бахыт».
     private string MakeSubject()
     {
-        // Что писать в теме: вариант из меню, а если «Другое» — слова самого человека.
         var what = problem.Title;
         if (problem.Title == "Другое") what = details;
         if (what == "") what = description;
@@ -252,7 +219,6 @@ public class Bot
         return text;
     }
 
-    // Ответ начинается с цифры из меню («2 не печатает») — выбрать категорию, остаток текста — в описание.
     private bool ChooseFromMenu(string answer)
     {
         if (!ReadNumber(answer, out int number, out string text)) return false;
@@ -264,22 +230,19 @@ public class Bot
         return true;
     }
 
-    // «2 не печатает» → number = 2, text = «не печатает». Нет цифры в начале → false.
     private static bool ReadNumber(string answer, out int number, out string text)
     {
-        var parts = answer.Trim().Split(' ', 2); // делим по первому пробелу
+        var parts = answer.Trim().Split(' ', 2);
         text = parts.Length > 1 ? parts[1].Trim() : "";
         return int.TryParse(parts[0].TrimEnd('.', ')'), out number);
     }
 
-    // Добавить подробности, которые человек написал о проблеме.
     private void AddDetails(string text)
     {
         details = AddText(details, text);
         description = AddText(description, text);
     }
 
-    // Склеить два куска описания через точку, пропуская пустые.
     private static string AddText(string text, string more)
     {
         if (more == "") return text;
@@ -289,8 +252,6 @@ public class Bot
 
     private static void Say(string text) => Console.WriteLine("Бот: " + text.Replace("\n", "\n     "));
 
-    // Показать вопрос (если есть) и прочитать ответ. null — пользователь вышел.
-    // Фото можно прислать в любой момент: оно запоминается, а вопрос ждёт ответа дальше.
     private string? Ask(string? question = null)
     {
         if (question != null) Say(question);
@@ -298,12 +259,12 @@ public class Bot
         {
             Console.Write("> ");
             var answer = Console.ReadLine();
-            if (answer == null) return null; // ввод закрыт (Ctrl+Z / Ctrl+D)
+            if (answer == null) return null;
             answer = answer.Trim();
             if (answer.ToLower() == "выход" || answer.ToLower() == "exit") return null;
 
             var path = Screenshot.FindPath(answer);
-            if (path == null) return answer; // обычный ответ
+            if (path == null) return answer;
 
             screenshot = path;
             Say($"Фото прикреплено: {Path.GetFileName(path)}");
