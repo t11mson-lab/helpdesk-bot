@@ -17,7 +17,11 @@ public class TicketSender
         var result = await api.Create(ticket, photo);
         if (result.Status == SendStatus.Sent && result.Error != "")
             Console.WriteLine("  Фото не удалось отправить, заявка создана без него.");
-        if (result.Status != SendStatus.Sent) unsent.Add(ticket, photo);
+        if (result.Status != SendStatus.Sent)
+        {
+            unsent.Add(ticket, photo);
+            AgentStarter.Start();
+        }
         return result;
     }
 
@@ -25,6 +29,7 @@ public class TicketSender
     {
         foreach (var line in await unsent.SendAll(api))
             Console.WriteLine($"Бот: Заявка, сохранённая без связи, отправлена: {line}.");
+        if (unsent.All().Count > 0) AgentStarter.Start();
     }
 
     private static void ShowToUser(TicketData ticket, string? screenshot)

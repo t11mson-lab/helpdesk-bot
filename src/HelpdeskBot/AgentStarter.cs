@@ -10,6 +10,10 @@ public static class AgentStarter
         var path = Path.Combine(AppContext.BaseDirectory, name);
         if (!File.Exists(path)) return;
 
+        var free = AppFolder.TryLock("agent.lock");
+        if (free == null) return;
+        free.Dispose();
+
         var info = new ProcessStartInfo(path) { WorkingDirectory = AppContext.BaseDirectory };
         if (OperatingSystem.IsWindows())
         {

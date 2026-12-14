@@ -4,7 +4,6 @@ using HelpdeskBot;
 Console.OutputEncoding = Encoding.UTF8; // русские буквы в консоли Windows
 
 var apiUrl = ApiAddress.Read();
-AgentStarter.Start();
 
 var profile = new UserProfile();
 profile.Load();
