@@ -40,6 +40,7 @@ Linux-часть проекта: `scripts/publish.sh` (сборка), `scripts/h
 
 ```
 dotnet publish src\HelpdeskBot -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o dist\windows
+dotnet publish src\HelpdeskAgent -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o dist\windows
 ```
 
 Важно для `.sh`: в Git для Windows поставить `core.autocrlf=input` (или `false`), иначе
@@ -85,10 +86,10 @@ dotnet run --project src\HelpdeskApi
 Если интернет на машине закрыт полностью — программисту нужно заранее скачать установщики,
 а NuGet-пакеты можно перенести папкой `%USERPROFILE%\.nuget\packages` с машины, где проект уже собирался.
 
-## 6. Вопрос к безопасности
+## 6. Где хранится код
 
-Можно ли хранить рабочий код в личном GitHub (репозиторий приватный)? Если нет — нужен
-корпоративный Git-сервер; репозиторий переносится туда целиком, с историей:
+Сейчас — личный приватный репозиторий на GitHub, на время разработки. Если по правилам компании код
+должен лежать внутри, репозиторий переносится на корпоративный Git-сервер целиком, с историей:
 
 ```
 git remote set-url origin <адрес корпоративного репозитория>
